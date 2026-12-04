@@ -81,6 +81,12 @@ if [ -f /root/.acme.sh/acme.sh ]; then
     crond
 fi
 
+# Fresh databases must be seeded with the /parham/ base path: the settings
+# guard below can only rewrite an EXISTING database, so on a first boot
+# (or a host that wipes the container filesystem on restart) the seed
+# default is the only thing that decides the path.
+export XUI_INIT_WEB_BASE_PATH="${XUI_INIT_WEB_BASE_PATH:-/parham/}"
+
 # Parham hidden-panel mode is ON by default: the domain root serves
 # the bat game (404) and the panel is only reachable under /parham.
 # Set PARHAM_HIDE_PANEL=0 only to explicitly disable it.
