@@ -112,6 +112,23 @@ try:
     db.execute("UPDATE settings SET value='' WHERE key IN ('webDomain','subDomain') AND value<>''")
     if os.environ.get("PARHAM_FIX_BASEPATH") == "1":
         db.execute("UPDATE settings SET value='/parham/' WHERE key='webBasePath' AND value<>'/parham/'")
+    # A host/template can ship a foreign x-ui.db in /etc/x-ui (seen on a
+    # test VPS, 2026-12-25): the panel then boots on someone else's user
+    # and the documented admin/admin first login is rejected. When the
+    # database holds no inbounds and no clients it is not a panel in
+    # use, so reset its login to the classic admin/admin first login.
+    # A database with real inbounds/clients is never touched.
+    def count(table):
+        try:
+            return db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
+        except Exception:
+            return -1
+    if count("inbounds") == 0 and count("clients") == 0 and count("users") > 0:
+        # bcrypt hash of "admin" (same value EnsureFirstUser seeds).
+        admin_hash = "$2a$10$T7HZBlUBz8fUsNga0vDYwuJ7cxO37/VIMHNqarUacoBkskNz3wOpS"
+        db.execute("UPDATE users SET username='admin', password=? WHERE id=(SELECT MIN(id) FROM users)", (admin_hash,))
+        db.execute("DELETE FROM users WHERE id<>(SELECT MIN(id) FROM users)")
+        print("[parham] empty foreign database detected, login reset to admin/admin")
     db.commit()
     db.close()
     print("[parham] settings guards applied (domains cleared, base path /parham/ in hidden mode)")
