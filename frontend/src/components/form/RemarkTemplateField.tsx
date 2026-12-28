@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import {
   hasRemarkTokens,
   previewRemark,
+  REMARK_TEMPLATE_VARIABLES,
   SUBSCRIPTION_METADATA_VARIABLES,
   wrapToken,
 } from '@/lib/remark/remarkVariables';
@@ -47,7 +48,7 @@ export default function RemarkTemplateField({
   const { t } = useTranslation();
   const inputRef = useRef<InputRef>(null);
   const textAreaRef = useRef<TextAreaRef>(null);
-  const variables = metadataOnly ? SUBSCRIPTION_METADATA_VARIABLES : undefined;
+  const variables = metadataOnly ? SUBSCRIPTION_METADATA_VARIABLES : REMARK_TEMPLATE_VARIABLES;
 
   function getTextElement() {
     if (multiline) {

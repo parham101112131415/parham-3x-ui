@@ -1,7 +1,11 @@
 import { Tag, Tooltip, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
-import { REMARK_VARIABLES, REMARK_VAR_GROUPS, wrapToken } from '@/lib/remark/remarkVariables';
+import {
+  REMARK_TEMPLATE_VARIABLES,
+  REMARK_VAR_GROUPS,
+  wrapToken,
+} from '@/lib/remark/remarkVariables';
 import type { RemarkVar } from '@/lib/remark/remarkVariables';
 import { activateOnKey } from '@/utils/a11y';
 
@@ -17,7 +21,7 @@ interface RemarkVarPickerProps {
  */
 export default function RemarkVarPicker({
   onPick,
-  variables = REMARK_VARIABLES,
+  variables = REMARK_TEMPLATE_VARIABLES,
 }: RemarkVarPickerProps) {
   const { t } = useTranslation();
   return (

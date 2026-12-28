@@ -39,19 +39,26 @@ describe('RemarkTemplateField', () => {
     expect(onChange.mock.calls[0][0]).toBe('Hello {{SUB_ID}}');
   });
 
-  it('limits the picker to client identity tokens for metadata fields', async () => {
+  it('offers live tokens but no connection tokens for metadata fields', async () => {
     render(<RemarkTemplateField value="" onChange={() => {}} metadataOnly />);
 
     fireEvent.click(screen.getByRole('button'));
 
     expect(await screen.findByText('{{EMAIL}}')).toBeTruthy();
+    expect(screen.getByText('{{TRAFFIC_LEFT}}')).toBeTruthy();
+    expect(screen.getByText('{{PERCENT_USED}}')).toBeTruthy();
+    expect(screen.getByText('{{JALALI_EXPIRE_DATE}}')).toBeTruthy();
     expect(screen.queryByText('{{INBOUND}}')).toBeNull();
-    expect(screen.queryByText('{{TRAFFIC_LEFT}}')).toBeNull();
+    expect(screen.queryByText('{{PROTOCOL}}')).toBeNull();
   });
 
-  it('previews metadata fields with metadata-safe tokens only', () => {
-    expect(previewRemark('{{EMAIL}}/{{TRAFFIC_LEFT}}', SUBSCRIPTION_METADATA_VARIABLES, true)).toBe(
-      'john/{{TRAFFIC_LEFT}}',
-    );
+  it('previews metadata fields with live tokens, keeping unsupported ones literal', () => {
+    expect(
+      previewRemark(
+        '{{EMAIL}}/{{TRAFFIC_LEFT}}/{{INBOUND}}',
+        SUBSCRIPTION_METADATA_VARIABLES,
+        true,
+      ),
+    ).toBe('john/41.60GB/{{INBOUND}}');
   });
 });

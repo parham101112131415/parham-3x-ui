@@ -176,6 +176,13 @@ export class AllSetting {
   smtpMemory = 80;
   outboundDownThreshold = 3;
   nodeDownThreshold = 1;
+  // Defaults mirror defaultValueMap in internal/web/service/setting.go.
+  expiryWarnEnable = true;
+  expiryWarnDays = 3;
+  trafficWarnEnable = true;
+  trafficWarnPercent = 90;
+  xrayDailyRestartTime = '';
+  inboundQuotaNotifyEnable = true;
   hasTgBotToken = false;
   hasTwoFactorToken = false;
   hasLdapPassword = false;

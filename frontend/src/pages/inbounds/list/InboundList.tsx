@@ -32,7 +32,12 @@ import { activateOnKey } from '@/utils/a11y';
 
 import { buildRowActionsMenu } from './RowActions';
 import { useInboundColumns } from './useInboundColumns';
-import { buildHostRemarksByInboundId, formatHostRemarksLabel } from './helpers';
+import {
+  buildHostRemarksByInboundId,
+  buildHostWarningByInboundId,
+  formatHostRemarksLabel,
+} from './helpers';
+import HostWarningTag from './HostWarningTag';
 import InboundStatsModal from './InboundStatsModal';
 import type { DBInboundRecord, GeneralAction, InboundListProps, RowAction } from './types';
 import './InboundList.css';
@@ -99,6 +104,14 @@ export default function InboundList({
   );
 
   const hostRemarksByInboundId = useMemo(() => buildHostRemarksByInboundId(hosts), [hosts]);
+  const hostWarningByInboundId = useMemo(
+    () =>
+      buildHostWarningByInboundId(
+        hosts,
+        dbInbounds.map((ib) => ib.id),
+      ),
+    [hosts, dbInbounds],
+  );
 
   const visibleInbounds = useMemo(() => {
     let list = dbInbounds;
@@ -131,8 +144,10 @@ export default function InboundList({
   const hasAnyRemark = useMemo(
     () =>
       dbInbounds.some((i) => typeof i.remark === 'string' && i.remark.trim() !== '') ||
-      dbInbounds.some((i) => (hostRemarksByInboundId.get(i.id)?.length ?? 0) > 0),
-    [dbInbounds, hostRemarksByInboundId],
+      dbInbounds.some((i) => (hostRemarksByInboundId.get(i.id)?.length ?? 0) > 0) ||
+      // The no-host warning lives in the remark cell; keep the column for it.
+      dbInbounds.some((i) => i.enable && hostWarningByInboundId.has(i.id)),
+    [dbInbounds, hostRemarksByInboundId, hostWarningByInboundId],
   );
 
   const hasAnySubSortIndex = useMemo(
@@ -172,6 +187,7 @@ export default function InboundList({
     hasActiveNode,
     nodesById,
     hostRemarksByInboundId,
+    hostWarningByInboundId,
     clientCount,
     inboundSpeed,
     subEnable,
@@ -318,6 +334,9 @@ export default function InboundList({
                       <span className="tag-name">
                         <span className="inbound-remark">{record.remark}</span>
                         <HostRemarksSuffix remarks={hostRemarksByInboundId.get(record.id) ?? []} />
+                        {record.enable && hostWarningByInboundId.has(record.id) && (
+                          <HostWarningTag warning={hostWarningByInboundId.get(record.id)!} />
+                        )}
                       </span>
                       <div className="card-actions">
                         <Tooltip title={t('pages.inbounds.inboundInfo')}>

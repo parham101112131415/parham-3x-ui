@@ -1,0 +1,24 @@
+.global-search {
+  margin: 4px 12px 8px;
+  width: calc(100% - 24px);
+}
+
+.global-search-hit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.global-search-hit-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.global-search-hit-sub {
+  margin-inline-start: auto;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}

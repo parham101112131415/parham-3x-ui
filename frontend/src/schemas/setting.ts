@@ -186,6 +186,15 @@ export const AllSettingSchema = z
     discordLang: z.string().optional(),
     discordEnabledEvents: z.string().optional(),
     ipLimitDisconnectEnforce: z.boolean().optional(),
+    expiryWarnEnable: z.boolean().optional(),
+    expiryWarnDays: z.number().int().min(1).max(365).optional(),
+    trafficWarnEnable: z.boolean().optional(),
+    trafficWarnPercent: z.number().int().min(1).max(100).optional(),
+    xrayDailyRestartTime: z
+      .string()
+      .regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, 'pages.settings.validation.timeHHMM')
+      .optional(),
+    inboundQuotaNotifyEnable: z.boolean().optional(),
     ghBackupEnable: z.boolean().optional(),
     ghBackupToken: z.string().optional(),
     ghBackupRepo: z.string().optional(),

@@ -11,6 +11,7 @@ import {
   ConfigProvider,
   Dropdown,
   Input,
+  InputNumber,
   Layout,
   Modal,
   Pagination,
@@ -35,12 +36,16 @@ import {
   DisconnectOutlined,
   DownloadOutlined,
   EditOutlined,
+  ExperimentOutlined,
   FilterOutlined,
   InfoCircleOutlined,
   LinkOutlined,
+  MessageOutlined,
   MoreOutlined,
   PlusOutlined,
+  ProfileOutlined,
   QrcodeOutlined,
+  ReloadOutlined,
   RestOutlined,
   RetweetOutlined,
   SearchOutlined,
@@ -48,6 +53,7 @@ import {
   StopOutlined,
   TagsOutlined,
   TeamOutlined,
+  UnorderedListOutlined,
   UploadOutlined,
   UsergroupAddOutlined,
   UsergroupDeleteOutlined,
@@ -91,9 +97,21 @@ const SubLinksModal = lazy(() => import('./SubLinksModal'));
 const BulkAddToGroupModal = lazy(() => import('./BulkAddToGroupModal'));
 const BulkAttachInboundsModal = lazy(() => import('./BulkAttachInboundsModal'));
 const BulkDetachInboundsModal = lazy(() => import('./BulkDetachInboundsModal'));
+const PlansModal = lazy(() => import('./PlansModal'));
+const ApplyPlanModal = lazy(() => import('./ApplyPlanModal'));
+const BulkCreateFromNamesModal = lazy(() => import('./BulkCreateFromNamesModal'));
+const BulkRenewModal = lazy(() => import('./BulkRenewModal'));
+const CustomerMessageModal = lazy(() => import('./CustomerMessageModal'));
 const TextModal = lazy(() => import('@/components/feedback/TextModal'));
 const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 import { ClientInboundChips, ClientRowActions } from './RowCells';
+import {
+  markTestClient,
+  rotateClientUuid,
+  unmarkTestClient,
+  useInvalidateTestClients,
+  useTestClients,
+} from '@/api/queries/useClientExtras';
 import { emptyFilters, activeFilterCount } from './filters';
 import type { ClientFilters } from './filters';
 import './ClientsPage.css';
@@ -416,7 +434,32 @@ export default function ClientsPage() {
   const [bulkGroupOpen, setBulkGroupOpen] = useState(false);
   const [bulkAttachOpen, setBulkAttachOpen] = useState(false);
   const [bulkDetachOpen, setBulkDetachOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [bulkNamesOpen, setBulkNamesOpen] = useState(false);
+  const [bulkRenewOpen, setBulkRenewOpen] = useState(false);
+  const [applyPlanEmail, setApplyPlanEmail] = useState<string | null>(null);
+  const [customerMessageEmail, setCustomerMessageEmail] = useState<string | null>(null);
+  const [testMarkEmail, setTestMarkEmail] = useState<string | null>(null);
+  const [testMarkHours, setTestMarkHours] = useState(2);
+  const [testMarkSaving, setTestMarkSaving] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
+  const { data: testClientRows = [] } = useTestClients();
+  const invalidateTestClients = useInvalidateTestClients();
+  const autoDeleteByEmail = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of testClientRows) {
+      if (row.email && row.autoDeleteAt > 0) map.set(row.email, row.autoDeleteAt);
+    }
+    return map;
+  }, [testClientRows]);
+  const autoDeleteAtFor = useCallback(
+    (record: ClientRecord): number => {
+      const fromRecord = (record as { autoDeleteAt?: unknown }).autoDeleteAt;
+      if (typeof fromRecord === 'number' && fromRecord > 0) return fromRecord;
+      return autoDeleteByEmail.get(record.email) ?? 0;
+    },
+    [autoDeleteByEmail],
+  );
 
   const [textOpen, setTextOpen] = useState(false);
   const [textTitle, setTextTitle] = useState('');
@@ -780,6 +823,83 @@ export default function ClientsPage() {
     [modal, t, resetTraffic, messageApi],
   );
 
+  const onCustomerMessage = useCallback((email: string) => {
+    setCustomerMessageEmail(email);
+  }, []);
+
+  const onApplyPlan = useCallback((email: string) => {
+    setApplyPlanEmail(email);
+  }, []);
+
+  const onRotateUuid = useCallback(
+    (email: string) => {
+      modal.confirm({
+        title: t('pages.clients.rotateUuidConfirmTitle', { email }),
+        content: t('pages.clients.rotateUuidConfirmContent'),
+        okText: t('pages.clients.rotateUuid'),
+        okType: 'danger',
+        cancelText: t('cancel'),
+        onOk: async () => {
+          const msg = await rotateClientUuid(email);
+          if (!msg?.success) {
+            messageApi.error(msg?.msg || t('somethingWentWrong'));
+            return;
+          }
+          messageApi.success(t('pages.clients.rotateUuidDone'));
+          await refresh();
+        },
+      });
+    },
+    [modal, t, messageApi, refresh],
+  );
+
+  const onToggleTestClient = useCallback(
+    (email: string, isTestClient: boolean) => {
+      if (!isTestClient) {
+        setTestMarkHours(2);
+        setTestMarkEmail(email);
+        return;
+      }
+      modal.confirm({
+        title: t('pages.clients.unmarkTestClientConfirmTitle', { email }),
+        content: t('pages.clients.unmarkTestClientConfirmContent'),
+        okText: t('confirm'),
+        cancelText: t('cancel'),
+        onOk: async () => {
+          const msg = await unmarkTestClient(email);
+          if (!msg?.success) {
+            messageApi.error(msg?.msg || t('somethingWentWrong'));
+            return;
+          }
+          messageApi.success(t('pages.clients.testClientUnmarked'));
+          await Promise.all([refresh(), invalidateTestClients()]);
+        },
+      });
+    },
+    [modal, t, messageApi, refresh, invalidateTestClients],
+  );
+
+  async function onConfirmMarkTestClient() {
+    if (!testMarkEmail) return;
+    if (!(testMarkHours > 0)) {
+      messageApi.warning(t('pages.clients.testHoursRequired'));
+      return;
+    }
+    setTestMarkSaving(true);
+    try {
+      const msg = await markTestClient(testMarkEmail, testMarkHours);
+      if (!msg?.success) {
+        messageApi.error(msg?.msg || t('somethingWentWrong'));
+        return;
+      }
+      messageApi.success(t('pages.clients.testClientMarked'));
+      setTestMarkEmail(null);
+      await Promise.all([refresh(), invalidateTestClients()]);
+    } finally {
+      setTestMarkSaving(false);
+    }
+  }
+
   const onShowInfo = useCallback(
     async (email: string) => {
       const row = rowsByEmail.current.get(email);
@@ -1045,6 +1165,7 @@ export default function ClientsPage() {
       if (!meta.isEdit) {
         const createMsg = await create(payload);
         if (!createMsg?.success) return createMsg;
+        void invalidateTestClients();
         if (meta.email && meta.externalLinks.length > 0) {
           const r = await setExternalLinks(meta.email, meta.externalLinks);
           if (!r?.success) return r;
@@ -1069,7 +1190,7 @@ export default function ClientsPage() {
       if (!r?.success) return r;
       return updateMsg;
     },
-    [create, update, attach, detach, setExternalLinks],
+    [create, update, attach, detach, setExternalLinks, invalidateTestClients],
   );
 
   const pageClass = useMemo(() => {
@@ -1089,15 +1210,20 @@ export default function ClientsPage() {
       {
         title: t('pages.clients.actions'),
         key: 'actions',
-        width: 200,
+        width: 230,
         render: (_v, record) => (
           <ClientRowActions
             email={record.email}
+            isTestClient={autoDeleteAtFor(record) > 0}
             onShowQr={onShowQr}
             onShowInfo={onShowInfo}
             onResetTraffic={onResetTraffic}
             onEdit={onEdit}
             onDelete={onDelete}
+            onCustomerMessage={onCustomerMessage}
+            onApplyPlan={onApplyPlan}
+            onRotateUuid={onRotateUuid}
+            onToggleTestClient={onToggleTestClient}
           />
         ),
       },
@@ -1160,17 +1286,31 @@ export default function ClientsPage() {
         title: t('pages.clients.client'),
         key: 'email',
         width: 220,
-        render: (_v, record) => (
-          <div className="email-cell">
-            <span className="email">{record.email}</span>
-            {record.subId && (
-              <span className="sub" title={record.subId}>
-                {record.subId}
-              </span>
-            )}
-            <ClientCardComment comment={record.comment} className="sub" />
-          </div>
-        ),
+        render: (_v, record) => {
+          const autoDeleteAt = autoDeleteAtFor(record);
+          return (
+            <div className="email-cell">
+              <span className="email">{record.email}</span>
+              {autoDeleteAt > 0 && (
+                <Tooltip
+                  title={t('pages.clients.testClientUntil', {
+                    date: IntlUtil.formatDate(autoDeleteAt, datepicker),
+                  })}
+                >
+                  <Tag color="volcano" style={{ marginInlineStart: 0 }}>
+                    {t('pages.clients.testClient')}
+                  </Tag>
+                </Tooltip>
+              )}
+              {record.subId && (
+                <span className="sub" title={record.subId}>
+                  {record.subId}
+                </span>
+              )}
+              <ClientCardComment comment={record.comment} className="sub" />
+            </div>
+          );
+        },
       },
       {
         title: t('pages.clients.group'),
@@ -1278,6 +1418,11 @@ export default function ClientsPage() {
       trafficDiff,
       clientSpeed,
       locationLabelsFor,
+      autoDeleteAtFor,
+      onCustomerMessage,
+      onApplyPlan,
+      onRotateUuid,
+      onToggleTestClient,
     ],
   );
 
@@ -1513,6 +1658,12 @@ export default function ClientsPage() {
                                         label: t('pages.clients.subLinks'),
                                         onClick: () => setSubLinksOpen(true),
                                       },
+                                      {
+                                        key: 'bulkRenew',
+                                        icon: <ClockCircleOutlined aria-hidden />,
+                                        label: t('pages.clients.bulkRenew'),
+                                        onClick: () => setBulkRenewOpen(true),
+                                      },
                                     ]
                                   : [
                                       {
@@ -1520,6 +1671,24 @@ export default function ClientsPage() {
                                         icon: <UsergroupAddOutlined aria-hidden />,
                                         label: t('pages.clients.bulk'),
                                         onClick: () => setBulkAddOpen(true),
+                                      },
+                                      {
+                                        key: 'bulkFromNames',
+                                        icon: <UnorderedListOutlined aria-hidden />,
+                                        label: t('pages.clients.bulkCreateFromNames'),
+                                        onClick: () => setBulkNamesOpen(true),
+                                      },
+                                      {
+                                        key: 'plans',
+                                        icon: <ProfileOutlined aria-hidden />,
+                                        label: t('pages.clients.plans'),
+                                        onClick: () => setPlansOpen(true),
+                                      },
+                                      {
+                                        key: 'bulkRenew',
+                                        icon: <ClockCircleOutlined aria-hidden />,
+                                        label: t('pages.clients.bulkRenew'),
+                                        onClick: () => setBulkRenewOpen(true),
                                       },
                                       {
                                         key: 'export',
@@ -1822,6 +1991,11 @@ export default function ClientsPage() {
                                       <Badge status={bucketBadgeStatus(bucket)} />
                                     )}
                                     <span className="tag-name">{row.email}</span>
+                                    {autoDeleteAtFor(row) > 0 && (
+                                      <Tag color="volcano" className="status-tag">
+                                        {t('pages.clients.testClient')}
+                                      </Tag>
+                                    )}
                                     {bucket === 'depleted' && (
                                       <Tag color="red" className="status-tag">
                                         {t('depleted')}
@@ -1883,6 +2057,54 @@ export default function ClientsPage() {
                                                 </>
                                               ),
                                               onClick: () => onEdit(row.email),
+                                            },
+                                            {
+                                              key: 'customerMessage',
+                                              label: (
+                                                <>
+                                                  <MessageOutlined aria-hidden />{' '}
+                                                  {t('pages.clients.customerMessage')}
+                                                </>
+                                              ),
+                                              onClick: () => onCustomerMessage(row.email),
+                                            },
+                                            {
+                                              key: 'applyPlan',
+                                              label: (
+                                                <>
+                                                  <ClockCircleOutlined aria-hidden />{' '}
+                                                  {t('pages.clients.planApply')}
+                                                </>
+                                              ),
+                                              onClick: () => onApplyPlan(row.email),
+                                            },
+                                            {
+                                              key: 'rotateUuid',
+                                              label: (
+                                                <>
+                                                  <ReloadOutlined aria-hidden />{' '}
+                                                  {t('pages.clients.rotateUuid')}
+                                                </>
+                                              ),
+                                              onClick: () => onRotateUuid(row.email),
+                                            },
+                                            {
+                                              key: 'testClient',
+                                              label: (
+                                                <>
+                                                  <ExperimentOutlined aria-hidden />{' '}
+                                                  {t(
+                                                    autoDeleteAtFor(row) > 0
+                                                      ? 'pages.clients.unmarkTestClient'
+                                                      : 'pages.clients.markTestClient',
+                                                  )}
+                                                </>
+                                              ),
+                                              onClick: () =>
+                                                onToggleTestClient(
+                                                  row.email,
+                                                  autoDeleteAtFor(row) > 0,
+                                                ),
                                             },
                                             {
                                               key: 'delete',
@@ -1955,6 +2177,7 @@ export default function ClientsPage() {
             groups={allGroups}
             save={onSave}
             resetTraffic={resetTraffic}
+            onExternalChange={() => void refresh()}
             onOpenChange={setFormOpen}
           />
         </LazyMount>
@@ -2069,6 +2292,71 @@ export default function ClientsPage() {
             }}
           />
         </LazyMount>
+        <LazyMount when={plansOpen}>
+          <PlansModal open={plansOpen} onOpenChange={setPlansOpen} />
+        </LazyMount>
+        <LazyMount when={bulkNamesOpen}>
+          <BulkCreateFromNamesModal
+            open={bulkNamesOpen}
+            inbounds={inbounds}
+            groups={allGroups}
+            onOpenChange={setBulkNamesOpen}
+            onCreated={() => void refresh()}
+          />
+        </LazyMount>
+        <LazyMount when={bulkRenewOpen}>
+          <BulkRenewModal
+            open={bulkRenewOpen}
+            groups={allGroups}
+            initialEmails={selectedRowKeys}
+            onOpenChange={setBulkRenewOpen}
+            onRenewed={() => {
+              setSelectedRowKeys([]);
+              void refresh();
+            }}
+          />
+        </LazyMount>
+        <LazyMount when={applyPlanEmail !== null}>
+          <ApplyPlanModal
+            open={applyPlanEmail !== null}
+            email={applyPlanEmail ?? ''}
+            onOpenChange={(open) => {
+              if (!open) setApplyPlanEmail(null);
+            }}
+            onApplied={() => void refresh()}
+          />
+        </LazyMount>
+        <LazyMount when={customerMessageEmail !== null}>
+          <CustomerMessageModal
+            open={customerMessageEmail !== null}
+            email={customerMessageEmail ?? ''}
+            onOpenChange={(open) => {
+              if (!open) setCustomerMessageEmail(null);
+            }}
+          />
+        </LazyMount>
+        <Modal
+          open={testMarkEmail !== null}
+          title={t('pages.clients.markTestClientTitle', { email: testMarkEmail ?? '' })}
+          okText={t('confirm')}
+          cancelText={t('cancel')}
+          confirmLoading={testMarkSaving}
+          destroyOnHidden
+          onOk={onConfirmMarkTestClient}
+          onCancel={() => setTestMarkEmail(null)}
+        >
+          <Typography.Paragraph type="secondary">
+            {t('pages.clients.testHoursHint')}
+          </Typography.Paragraph>
+          <InputNumber
+            style={{ width: '100%' }}
+            min={0}
+            step={1}
+            value={testMarkHours}
+            aria-label={t('pages.clients.testHours')}
+            onChange={(v) => setTestMarkHours(Math.max(0, Number(v) || 0))}
+          />
+        </Modal>
         <LazyMount when={filterDrawerOpen}>
           <FilterDrawer
             open={filterDrawerOpen}

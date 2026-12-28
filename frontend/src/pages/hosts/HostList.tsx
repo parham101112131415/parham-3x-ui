@@ -11,6 +11,7 @@ import {
   HolderOutlined,
   PlusOutlined,
   SwapOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 
 import type { HostRecord } from '@/api/queries/useHostsQuery';
@@ -205,8 +206,20 @@ export default function HostList(props: HostListProps) {
       key: 'endpoint',
       render: (_, h) => {
         const addrs = h.hosts?.filter((a) => a.trim() !== '') || [];
-        if (addrs.length === 0)
+        if (addrs.length === 0) {
+          // Enabled + no address = configs can ship an empty server address
+          // (backend health: host_address_empty); disabled hosts just inherit.
+          if (!h.isDisabled) {
+            return (
+              <Tooltip title={t('pages.hosts.emptyAddressWarningHint')}>
+                <Tag color="warning" icon={<WarningOutlined aria-hidden />}>
+                  {t('pages.hosts.emptyAddressWarning')}
+                </Tag>
+              </Tooltip>
+            );
+          }
           return <Tag color="orange">{t('pages.hosts.fields.inheritAddress') || 'inherits'}</Tag>;
+        }
         const visible = addrs.slice(0, 1);
         const overflow = addrs.slice(1);
         return (

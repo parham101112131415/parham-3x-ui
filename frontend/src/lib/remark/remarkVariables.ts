@@ -11,6 +11,8 @@ export interface RemarkVar {
   group: RemarkVarGroup;
   /** Example value used only for the form's live preview. */
   sample: string;
+  /** Subscription-metadata only (announcement/title/URLs), never a config remark. */
+  metadataOnly?: boolean;
 }
 
 export const REMARK_VAR_GROUPS: RemarkVarGroup[] = ['client', 'traffic', 'time', 'connection'];
@@ -18,6 +20,7 @@ export const REMARK_VAR_GROUPS: RemarkVarGroup[] = ['client', 'traffic', 'time',
 export const REMARK_VARIABLES: RemarkVar[] = [
   // Client identity
   { token: 'EMAIL', group: 'client', sample: 'john' },
+  { token: 'USERNAME', group: 'client', sample: 'john' },
   { token: 'INBOUND', group: 'client', sample: 'Germany' },
   { token: 'HOST', group: 'client', sample: 'CDN' },
   { token: 'ID', group: 'client', sample: '3f2a9c1b-aaaa-bbbb-cccc-1234567890ab' },
@@ -34,6 +37,8 @@ export const REMARK_VARIABLES: RemarkVar[] = [
   { token: 'TRAFFIC_TOTAL_BYTES', group: 'traffic', sample: '53687091200' },
   { token: 'UP', group: 'traffic', sample: '5.20GB' },
   { token: 'DOWN', group: 'traffic', sample: '3.20GB' },
+  // ASCII % breaks Happ remarks, so the backend expands this in metadata only.
+  { token: 'PERCENT_USED', group: 'traffic', sample: '16.8%', metadataOnly: true },
   // Time / status
   { token: 'STATUS', group: 'time', sample: 'active' },
   { token: 'STATUS_EMOJI', group: 'time', sample: '✅' },
@@ -52,13 +57,39 @@ export const REMARK_VARIABLES: RemarkVar[] = [
   { token: 'SECURITY', group: 'connection', sample: 'TLS' },
 ];
 
-export const SUBSCRIPTION_METADATA_VARIABLES: RemarkVar[] = REMARK_VARIABLES.filter(
-  (v) =>
-    v.token === 'EMAIL' ||
-    v.token === 'ID' ||
-    v.token === 'SHORT_ID' ||
-    v.token === 'TELEGRAM_ID' ||
-    v.token === 'SUB_ID',
+/** Tokens offered for config remarks (everything except metadata-only ones). */
+export const REMARK_TEMPLATE_VARIABLES: RemarkVar[] = REMARK_VARIABLES.filter(
+  (v) => !v.metadataOnly,
+);
+
+// Mirrors subMetadataTokens in internal/sub/placeholders.go: identity plus the
+// live traffic/expiry/status values computed per client at fetch time, so an
+// announcement always shows current numbers. Connection tokens stay literal.
+const SUBSCRIPTION_METADATA_TOKENS = new Set([
+  'EMAIL',
+  'USERNAME',
+  'ID',
+  'SHORT_ID',
+  'TELEGRAM_ID',
+  'SUB_ID',
+  'COMMENT',
+  'TRAFFIC_LEFT',
+  'TRAFFIC_TOTAL',
+  'TRAFFIC_USED',
+  'UP',
+  'DOWN',
+  'PERCENT_USED',
+  'USAGE_PERCENTAGE',
+  'DAYS_LEFT',
+  'TIME_LEFT',
+  'EXPIRE_DATE',
+  'JALALI_EXPIRE_DATE',
+  'STATUS',
+  'STATUS_EMOJI',
+]);
+
+export const SUBSCRIPTION_METADATA_VARIABLES: RemarkVar[] = REMARK_VARIABLES.filter((v) =>
+  SUBSCRIPTION_METADATA_TOKENS.has(v.token),
 );
 
 const SAMPLE_BY_TOKEN: Record<string, string> = Object.fromEntries(

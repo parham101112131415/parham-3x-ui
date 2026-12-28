@@ -2,8 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Modal, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { StarFilled } from '@ant-design/icons';
 
 import type { RealityScanResult } from '@/generated/types';
+
+// `recommended` is set by the backend on the single best feasible result;
+// the generated type does not carry it yet, so extend locally.
+type ScanRow = RealityScanResult & { recommended?: boolean };
 
 // xray-core ML-DSA-65 REALITY min peer cert-chain size (not defined in this repo).
 export const MLDSA65_MIN_CERT_CHAIN_BYTES = 3500;
@@ -11,7 +16,7 @@ export const MLDSA65_MIN_CERT_CHAIN_BYTES = 3500;
 interface RealityTargetScannerModalProps {
   open: boolean;
   onClose: () => void;
-  scanRealityCandidates: (targets?: string) => Promise<RealityScanResult[]>;
+  scanRealityCandidates: (targets?: string) => Promise<ScanRow[]>;
   onPick: (result: RealityScanResult) => void;
   mldsa65Enabled?: boolean;
 }
@@ -26,7 +31,7 @@ export default function RealityTargetScannerModal({
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<RealityScanResult[]>([]);
+  const [results, setResults] = useState<ScanRow[]>([]);
   const scanRef = useRef(scanRealityCandidates);
   useEffect(() => {
     scanRef.current = scanRealityCandidates;
@@ -64,7 +69,7 @@ export default function RealityTargetScannerModal({
     if (open) void applyScan();
   }, [open, applyScan]);
 
-  const columns: ColumnsType<RealityScanResult> = [
+  const columns: ColumnsType<ScanRow> = [
     {
       title: t('pages.inbounds.form.target'),
       dataIndex: 'target',
@@ -75,6 +80,15 @@ export default function RealityTargetScannerModal({
           <div style={{ lineHeight: 1.25 }}>
             <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {target}
+              {row.recommended && (
+                <Tag
+                  color="success"
+                  icon={<StarFilled aria-hidden />}
+                  style={{ marginInlineStart: 6 }}
+                >
+                  {t('pages.inbounds.form.scanRecommended')}
+                </Tag>
+              )}
             </div>
             {row.ip ? <div style={{ color: '#999', fontSize: 12 }}>{row.ip}</div> : null}
           </div>
@@ -208,7 +222,7 @@ export default function RealityTargetScannerModal({
           onSearch={() => runScan(query.trim() || undefined)}
           placeholder={t('pages.inbounds.form.scanDiscoverPlaceholder')}
         />
-        <Table<RealityScanResult>
+        <Table<ScanRow>
           size="small"
           rowKey="target"
           loading={loading}
@@ -216,6 +230,9 @@ export default function RealityTargetScannerModal({
           dataSource={results}
           pagination={false}
           scroll={{ y: 360 }}
+          onRow={(row) =>
+            row.recommended ? { style: { background: 'rgba(82, 196, 26, 0.12)' } } : {}
+          }
         />
       </Space>
     </Modal>

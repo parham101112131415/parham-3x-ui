@@ -24,7 +24,9 @@ import {
   tunnelNetworkLabel,
   mixedNetworkLabel,
   formatHostRemarksLabel,
+  type HostWarning,
 } from './helpers';
+import HostWarningTag from './HostWarningTag';
 import type { ClientCountEntry, DBInboundRecord, InboundSpeedEntry, RowAction } from './types';
 
 interface UseInboundColumnsParams {
@@ -33,6 +35,7 @@ interface UseInboundColumnsParams {
   hasActiveNode: boolean;
   nodesById: Map<number, NodeRecord>;
   hostRemarksByInboundId: Map<number, string[]>;
+  hostWarningByInboundId: Map<number, HostWarning>;
   clientCount: Record<number, ClientCountEntry>;
   inboundSpeed: Record<number, InboundSpeedEntry>;
   subEnable: boolean;
@@ -48,6 +51,7 @@ export function useInboundColumns({
   hasActiveNode,
   nodesById,
   hostRemarksByInboundId,
+  hostWarningByInboundId,
   clientCount,
   inboundSpeed,
   subEnable,
@@ -149,16 +153,22 @@ export function useInboundColumns({
         sorter: (a, b) => compareText(a.remark, b.remark),
         render: (_, record) => {
           const hostRemarks = hostRemarksByInboundId.get(record.id) ?? [];
-          if (hostRemarks.length === 0) {
+          const warning = record.enable ? hostWarningByInboundId.get(record.id) : undefined;
+          if (hostRemarks.length === 0 && !warning) {
             return record.remark || null;
           }
           const { display, full } = formatHostRemarksLabel(hostRemarks);
           return (
             <div className="inbound-remark-cell">
-              <div className="inbound-remark">{record.remark}</div>
-              <Tooltip title={full}>
-                <div className="inbound-host-remarks">({display})</div>
-              </Tooltip>
+              <div className="inbound-remark">
+                {record.remark}
+                {warning && <HostWarningTag warning={warning} />}
+              </div>
+              {hostRemarks.length > 0 && (
+                <Tooltip title={full}>
+                  <div className="inbound-host-remarks">({display})</div>
+                </Tooltip>
+              )}
             </div>
           );
         },
@@ -476,6 +486,7 @@ export function useInboundColumns({
     hasActiveNode,
     nodesById,
     hostRemarksByInboundId,
+    hostWarningByInboundId,
     clientCount,
     inboundSpeed,
     subEnable,

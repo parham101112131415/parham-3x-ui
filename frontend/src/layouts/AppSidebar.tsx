@@ -35,6 +35,7 @@ import { pauseAnimationsUntilLeave, useTheme } from '@/hooks/useTheme';
 import { useAllSettings } from '@/api/queries/useAllSettings';
 import { useCommandPalette } from '@/components/command-palette/useCommandPalette';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
+import GlobalSearch from './GlobalSearch';
 import './AppSidebar.css';
 
 const DONATE_URL = 'https://t.me/par1234mehr';
@@ -393,6 +394,7 @@ export default function AppSidebar() {
             </div>
           )}
         </div>
+        {!railCollapsed && <GlobalSearch />}
         <Tooltip
           title={
             railCollapsed ? t('commandPalette.title') || 'Command Palette (Ctrl + K)' : undefined
@@ -477,6 +479,7 @@ export default function AppSidebar() {
             </button>
           </div>
         </div>
+        <GlobalSearch onNavigate={() => setDrawerOpen(false)} />
         <button
           type="button"
           className="sidebar-command-trigger"

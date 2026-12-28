@@ -124,6 +124,30 @@ export function buildHostRemarksByInboundId(
   return map;
 }
 
+export type HostWarning = 'noHost' | 'hostsDisabled';
+
+/** Per-inbound host warning from the raw hosts list (backend health codes
+ * inbound_no_host / inbound_hosts_all_disabled). Callers gate on enable. */
+export function buildHostWarningByInboundId(
+  hosts: Pick<HostRecord, 'inboundIds' | 'isDisabled'>[],
+  inboundIds: number[],
+): Map<number, HostWarning> {
+  const anyHost = new Set<number>();
+  const enabledHost = new Set<number>();
+  for (const host of hosts) {
+    for (const inboundId of host.inboundIds || []) {
+      anyHost.add(inboundId);
+      if (!host.isDisabled) enabledHost.add(inboundId);
+    }
+  }
+  const map = new Map<number, HostWarning>();
+  for (const id of inboundIds) {
+    if (!anyHost.has(id)) map.set(id, 'noHost');
+    else if (!enabledHost.has(id)) map.set(id, 'hostsDisabled');
+  }
+  return map;
+}
+
 export function formatHostRemarksLabel(
   remarks: string[],
   visibleLimit = HOST_REMARK_VISIBLE_LIMIT,

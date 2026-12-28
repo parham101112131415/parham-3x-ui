@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next';
 import {
   AutoComplete,
   Button,
+  Checkbox,
   Col,
   Form,
   Input,
   InputNumber,
   Modal,
   Popconfirm,
+  Radio,
   Row,
   Select,
   Space,
@@ -60,6 +62,16 @@ import type {
 } from '@/hooks/useClients';
 import { useFail2banStatusQuery, getLimitIpNotice } from '@/api/queries/useFail2banStatusQuery';
 import ClientRenewalFields from './ClientRenewalFields';
+import PlanSelect from './PlanSelect';
+import {
+  GB_BYTES,
+  durationDaysUntil,
+  expiryEndOfDayAfter,
+  readLastCreateDefaults,
+  saveLastCreateDefaults,
+} from './clientDefaults';
+import { applyPlan } from '@/api/queries/useClientExtras';
+import type { ClientPlan, PlanApplyMode } from '@/api/queries/useClientExtras';
 import { ClientFormSchema, ClientCreateFormSchema, type ClientFormValues } from '@/schemas/client';
 import './ClientFormModal.css';
 
@@ -118,6 +130,8 @@ interface SaveMetaCreate {
 interface SaveCreatePayload {
   client: Record<string, unknown>;
   inboundIds: number[];
+  planId?: number;
+  testHours?: number;
 }
 
 interface ClientFormModalProps {
@@ -135,6 +149,8 @@ interface ClientFormModalProps {
     meta: SaveMetaEdit | SaveMetaCreate,
   ) => Promise<ApiMsg | null>;
   resetTraffic?: (client: ClientRecord) => Promise<ApiMsg | null>;
+  // Plan-apply in edit mode bypasses save(); the page refreshes its list.
+  onExternalChange?: () => void;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -268,6 +284,7 @@ export default function ClientFormModal({
   groups = [],
   save,
   resetTraffic,
+  onExternalChange,
   onOpenChange,
 }: ClientFormModalProps) {
   const { t } = useTranslation();
@@ -302,6 +319,12 @@ export default function ClientFormModal({
   } = useFieldArray({ control: methods.control, name: 'externalLinks' });
 
   const [submitting, setSubmitting] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<ClientPlan | null>(null);
+  const [planMode, setPlanMode] = useState<PlanApplyMode>('extend');
+  const [planResetTraffic, setPlanResetTraffic] = useState(false);
+  const [applyingPlan, setApplyingPlan] = useState(false);
+  const [durationDays, setDurationDays] = useState(0);
+  const [testHours, setTestHours] = useState(0);
   const [resetting, setResetting] = useState(false);
   const [clientIps, setClientIps] = useState<ClientIpInfo[]>([]);
   const [ipsLoading, setIpsLoading] = useState(false);
@@ -362,6 +385,10 @@ export default function ClientFormModal({
     if (!open) return;
     setIpsModalOpen(false);
     setHwidsModalOpen(false);
+    setSelectedPlan(null);
+    setPlanMode('extend');
+    setPlanResetTraffic(false);
+    setTestHours(0);
 
     if (isEdit && client) {
       const et = Number(client.expiryTime) || 0;
@@ -426,16 +453,23 @@ export default function ClientFormModal({
         seed.delayedDays = 0;
         seed.expiryDate = et > 0 ? et : 0;
       }
+      setDurationDays(et > 0 ? durationDaysUntil(et) : 0);
       methods.reset(seed);
       void loadIps();
       void loadHwids();
     } else {
       const wgKeypair = Wireguard.generateKeypair();
+      // Prefill the last sold package; subId stays empty so the backend
+      // defaults it to the username (the placeholder shows that default).
+      const defaults = readLastCreateDefaults();
+      setDurationDays(defaults.durationDays);
       methods.reset({
         ...EMPTY,
         email: RandomUtil.randomLowerAndNum(10),
         uuid: RandomUtil.randomUUID(),
-        subId: RandomUtil.randomLowerAndNum(16),
+        subId: '',
+        totalGB: defaults.totalGB,
+        expiryDate: expiryEndOfDayAfter(defaults.durationDays),
         password: RandomUtil.randomLowerAndNum(16),
         auth: RandomUtil.randomLowerAndNum(16),
         wgPrivateKey: wgKeypair.privateKey,
@@ -723,6 +757,39 @@ export default function ClientFormModal({
     }
   }
 
+  function onPlanChange(plan: ClientPlan | null) {
+    setSelectedPlan(plan);
+    if (!plan || isEdit) return;
+    // Preview the plan in the fields; planId in the payload is authoritative.
+    methods.setValue('totalGB', plan.totalGB > 0 ? Math.round((plan.totalGB / GB_BYTES) * 100) / 100 : 0);
+    setDurationDays(plan.durationDays);
+    methods.setValue('delayedStart', false);
+    methods.setValue('expiryDate', expiryEndOfDayAfter(plan.durationDays));
+  }
+
+  function onDurationDaysChange(days: number) {
+    const next = Math.max(0, Math.trunc(days) || 0);
+    setDurationDays(next);
+    methods.setValue('expiryDate', expiryEndOfDayAfter(next));
+  }
+
+  async function onApplyPlanInEdit() {
+    if (!isEdit || !client?.email || !selectedPlan) return;
+    setApplyingPlan(true);
+    try {
+      const msg = await applyPlan(client.email, selectedPlan.id, planMode, planResetTraffic);
+      if (!msg?.success) {
+        messageApi.error(msg?.msg || t('somethingWentWrong'));
+        return;
+      }
+      messageApi.success(t('pages.clients.planApplied'));
+      onExternalChange?.();
+      close();
+    } finally {
+      setApplyingPlan(false);
+    }
+  }
+
   async function onSubmit() {
     const values = methods.getValues();
     const unchangedLegacyKeepAlive =
@@ -785,7 +852,8 @@ export default function ClientFormModal({
     const totalBytes = resolveTotalBytes(client ? (client.totalGB ?? 0) : null, values.totalGB);
     const clientPayload: Record<string, unknown> = {
       email: values.email.trim(),
-      subId: values.subId,
+      // Empty subId is allowed: the backend defaults it to the username.
+      subId: (values.subId || '').trim(),
       id: values.uuid,
       uuid: values.uuid,
       password: values.password,
@@ -896,11 +964,24 @@ export default function ClientFormModal({
         });
       } else {
         msg = await save(
-          { client: clientPayload, inboundIds: values.inboundIds },
+          {
+            client: clientPayload,
+            inboundIds: values.inboundIds,
+            ...(selectedPlan ? { planId: selectedPlan.id } : {}),
+            ...(testHours > 0 ? { testHours } : {}),
+          },
           { isEdit: false, email: clientPayload.email as string, externalLinks },
         );
       }
-      if (msg?.success) close();
+      if (msg?.success) {
+        if (!isEdit) {
+          saveLastCreateDefaults({
+            totalGB: Number(values.totalGB) || 0,
+            durationDays: durationDays || durationDaysUntil(expiryTime),
+          });
+        }
+        close();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -961,6 +1042,60 @@ export default function ClientFormModal({
                   label: t('pages.clients.tabBasics'),
                   children: (
                     <>
+                      <Row gutter={16}>
+                        <Col xs={24} md={12}>
+                          <Form.Item label={t('pages.clients.plan')}>
+                            <PlanSelect value={selectedPlan?.id ?? null} onChange={onPlanChange} />
+                          </Form.Item>
+                        </Col>
+                        {!isEdit && (
+                          <Col xs={24} md={12}>
+                            <Form.Item
+                              label={t('pages.clients.testHours')}
+                              tooltip={t('pages.clients.testHoursHint')}
+                            >
+                              <InputNumber
+                                style={{ width: '100%' }}
+                                min={0}
+                                step={1}
+                                aria-label={t('pages.clients.testHours')}
+                                value={testHours}
+                                onChange={(v) => setTestHours(Math.max(0, Number(v) || 0))}
+                              />
+                            </Form.Item>
+                          </Col>
+                        )}
+                        {isEdit && selectedPlan && (
+                          <Col xs={24} md={12}>
+                            <Form.Item label={t('pages.clients.planMode')}>
+                              <Space wrap>
+                                <Radio.Group
+                                  value={planMode}
+                                  onChange={(e) => setPlanMode(e.target.value as PlanApplyMode)}
+                                >
+                                  <Radio value="extend">{t('pages.clients.planModeExtend')}</Radio>
+                                  <Radio value="fromNow">
+                                    {t('pages.clients.planModeFromNow')}
+                                  </Radio>
+                                </Radio.Group>
+                                <Checkbox
+                                  checked={planResetTraffic}
+                                  onChange={(e) => setPlanResetTraffic(e.target.checked)}
+                                >
+                                  {t('pages.clients.planResetTraffic')}
+                                </Checkbox>
+                                <Button
+                                  type="primary"
+                                  loading={applyingPlan}
+                                  onClick={onApplyPlanInEdit}
+                                >
+                                  {t('pages.clients.planApply')}
+                                </Button>
+                              </Space>
+                            </Form.Item>
+                          </Col>
+                        )}
+                      </Row>
                       <Row gutter={16}>
                         <Col xs={24} md={12}>
                           <Form.Item
@@ -1099,6 +1234,7 @@ export default function ClientFormModal({
                             tooltip={t('pages.clients.ipLimitAutoDisableDesc')}
                           >
                             <Switch
+                              aria-label={t('pages.clients.ipLimitAutoDisable')}
                               checked={!!ipLimitAutoDisable}
                               disabled={!limitIp}
                               onChange={(v) => methods.setValue('ipLimitAutoDisable', v)}
@@ -1125,13 +1261,33 @@ export default function ClientFormModal({
                               <DateTimePicker
                                 id={`${uid}-expiry`}
                                 value={expiryDayjs}
-                                onChange={(d) =>
-                                  methods.setValue('expiryDate', d ? d.valueOf() : 0)
-                                }
+                                onChange={(d) => {
+                                  const ts = d ? d.valueOf() : 0;
+                                  methods.setValue('expiryDate', ts);
+                                  setDurationDays(durationDaysUntil(ts));
+                                }}
                               />
                             </Form.Item>
                           )}
                         </Col>
+                        {!delayedStart && (
+                          <Col xs={12} md={6}>
+                            <Form.Item
+                              label={t('pages.clients.expireDays')}
+                              tooltip={t('pages.clients.durationDaysHint')}
+                            >
+                              <InputNumber
+                                style={{ width: '100%' }}
+                                min={0}
+                                step={1}
+                                precision={0}
+                                aria-label={t('pages.clients.expireDays')}
+                                value={durationDays}
+                                onChange={(v) => onDurationDaysChange(Number(v) || 0)}
+                              />
+                            </Form.Item>
+                          </Col>
+                        )}
                         <Col xs={12} md={6}>
                           <Form.Item
                             label={t('pages.clients.delayedStart')}
@@ -1356,6 +1512,7 @@ export default function ClientFormModal({
                             id={`${uid}-sub-id`}
                             aria-describedby={`${uid}-sub-id-hint`}
                             value={subId}
+                            placeholder={email || t('pages.clients.subIdDefaultHint')}
                             style={{ flex: 1 }}
                             onChange={(e) => methods.setValue('subId', e.target.value)}
                           />
@@ -1370,6 +1527,9 @@ export default function ClientFormModal({
                         <span id={`${uid}-sub-id-hint`} hidden>
                           {t('pages.clients.subIdDesc')}
                         </span>
+                        <Typography.Text type="secondary">
+                          {t('pages.clients.subIdDefaultHint')}
+                        </Typography.Text>
                       </Form.Item>
 
                       <Form.Item

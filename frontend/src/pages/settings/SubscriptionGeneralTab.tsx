@@ -27,6 +27,10 @@ interface SubscriptionGeneralTabProps {
   updateSetting: (patch: Partial<AllSetting>) => void;
 }
 
+// Live-token announcement preset; the backend fills these per client at fetch.
+const ANNOUNCE_PRESET =
+  'سلام {{EMAIL}} 👋\n📊 باقی‌مانده: {{TRAFFIC_LEFT}} از {{TRAFFIC_TOTAL}} ({{PERCENT_USED}})\n⏳ {{DAYS_LEFT}} روز تا {{EXPIRE_DATE}} — {{STATUS}}';
+
 const PANEL_SETTINGS_TAB = '1';
 const HAPP_SETTINGS_TAB = '5';
 
@@ -375,6 +379,19 @@ export default function SubscriptionGeneralTab({
                   rows={3}
                   metadataOnly
                 />
+                <Button
+                  size="small"
+                  style={{ marginTop: 8 }}
+                  onClick={() =>
+                    updateSetting({
+                      subAnnounce: allSetting.subAnnounce.trim()
+                        ? `${allSetting.subAnnounce}\n${ANNOUNCE_PRESET}`
+                        : ANNOUNCE_PRESET,
+                    })
+                  }
+                >
+                  {t('pages.settings.subAnnouncePreset')}
+                </Button>
               </SettingListItem>
               <SettingListItem
                 paddings="small"

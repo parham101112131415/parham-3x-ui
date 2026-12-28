@@ -18,6 +18,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { catTabLabel } from './catTabLabel';
 import { sanitizePath } from './uriPath';
 import SecretInput from './SecretInput';
+import AcmeCard from './AcmeCard';
 
 interface ApiMsg<T = unknown> {
   success?: boolean;
@@ -340,6 +341,19 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 />
               </SettingListItem>
 
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.xrayDailyRestartTime')}
+                description={t('pages.settings.xrayDailyRestartTimeDesc')}
+              >
+                <Input
+                  value={allSetting.xrayDailyRestartTime}
+                  placeholder="04:30"
+                  maxLength={5}
+                  onChange={(e) => updateSetting({ xrayDailyRestartTime: e.target.value })}
+                />
+              </SettingListItem>
+
               <SettingListItem paddings="small" title={t('pages.settings.language')}>
                 <Select
                   value={lang}
@@ -389,6 +403,62 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={onNumber((v) => updateSetting({ trafficDiff: v }))}
                 />
               </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.expiryWarnEnable')}
+                description={t('pages.settings.expiryWarnEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.expiryWarnEnable}
+                  onChange={(v) => updateSetting({ expiryWarnEnable: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.expiryWarnDays')}
+                description={t('pages.settings.expiryWarnDaysDesc')}
+              >
+                <InputNumber
+                  value={allSetting.expiryWarnDays}
+                  min={1}
+                  max={365}
+                  style={{ width: '100%' }}
+                  onChange={onNumber((v) => updateSetting({ expiryWarnDays: v }))}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.trafficWarnEnable')}
+                description={t('pages.settings.trafficWarnEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.trafficWarnEnable}
+                  onChange={(v) => updateSetting({ trafficWarnEnable: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.trafficWarnPercent')}
+                description={t('pages.settings.trafficWarnPercentDesc')}
+              >
+                <InputNumber
+                  value={allSetting.trafficWarnPercent}
+                  min={1}
+                  max={100}
+                  style={{ width: '100%' }}
+                  onChange={onNumber((v) => updateSetting({ trafficWarnPercent: v }))}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.inboundQuotaNotifyEnable')}
+                description={t('pages.settings.inboundQuotaNotifyEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.inboundQuotaNotifyEnable}
+                  onChange={(v) => updateSetting({ inboundQuotaNotifyEnable: v })}
+                />
+              </SettingListItem>
             </>
           ),
         },
@@ -421,6 +491,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={(e) => updateSetting({ webKeyFile: e.target.value })}
                 />
               </SettingListItem>
+              <AcmeCard />
             </>
           ),
         },

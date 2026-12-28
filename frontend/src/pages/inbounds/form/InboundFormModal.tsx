@@ -581,6 +581,11 @@ export default function InboundFormModal({
           ? `/panel/api/inbounds/update/${dbInbound.id}`
           : '/panel/api/inbounds/add';
       const msg = await HttpUtil.post(url, payload);
+      // HttpUtil already toasts the server msg on failure; only an empty
+      // msg would leave the save looking like a dead button.
+      if (!msg?.success && !msg?.msg) {
+        messageApi.error(t('somethingWentWrong'));
+      }
       if (msg?.success) {
         if (isFallbackHost) {
           const obj = msg.obj as { id?: number; Id?: number } | null;

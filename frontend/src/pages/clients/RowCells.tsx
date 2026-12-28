@@ -1,11 +1,16 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Popover, Space, Tag, Tooltip } from 'antd';
+import { Button, Dropdown, Popover, Space, Tag, Tooltip } from 'antd';
 import {
+  ClockCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  ExperimentOutlined,
   InfoCircleOutlined,
+  MessageOutlined,
+  MoreOutlined,
   QrcodeOutlined,
+  ReloadOutlined,
   RetweetOutlined,
 } from '@ant-design/icons';
 
@@ -16,11 +21,16 @@ const ICON_BUTTON_STYLE = { fontSize: 16 } as const;
 
 interface ClientRowActionsProps {
   email: string;
+  isTestClient?: boolean;
   onShowQr: (email: string) => void;
   onShowInfo: (email: string) => void;
   onResetTraffic: (email: string) => void;
   onEdit: (email: string) => void;
   onDelete: (email: string) => void;
+  onCustomerMessage?: (email: string) => void;
+  onApplyPlan?: (email: string) => void;
+  onRotateUuid?: (email: string) => void;
+  onToggleTestClient?: (email: string, isTestClient: boolean) => void;
 }
 
 // Five Tooltip-wrapped buttons per row, none of which depend on traffic. Left
@@ -30,11 +40,16 @@ interface ClientRowActionsProps {
 // object of every client whose counters moved; the page resolves the live row.
 export const ClientRowActions = memo(function ClientRowActions({
   email,
+  isTestClient = false,
   onShowQr,
   onShowInfo,
   onResetTraffic,
   onEdit,
   onDelete,
+  onCustomerMessage,
+  onApplyPlan,
+  onRotateUuid,
+  onToggleTestClient,
 }: ClientRowActionsProps) {
   const { t } = useTranslation();
   return (
@@ -90,6 +105,48 @@ export const ClientRowActions = memo(function ClientRowActions({
           onClick={() => onDelete(email)}
         />
       </Tooltip>
+      <Dropdown
+        trigger={['click']}
+        placement="bottomRight"
+        menu={{
+          items: [
+            {
+              key: 'customerMessage',
+              icon: <MessageOutlined aria-hidden />,
+              label: t('pages.clients.customerMessage'),
+              onClick: () => onCustomerMessage?.(email),
+            },
+            {
+              key: 'applyPlan',
+              icon: <ClockCircleOutlined aria-hidden />,
+              label: t('pages.clients.planApply'),
+              onClick: () => onApplyPlan?.(email),
+            },
+            {
+              key: 'rotateUuid',
+              icon: <ReloadOutlined aria-hidden />,
+              label: t('pages.clients.rotateUuid'),
+              onClick: () => onRotateUuid?.(email),
+            },
+            {
+              key: 'testClient',
+              icon: <ExperimentOutlined aria-hidden />,
+              label: t(
+                isTestClient ? 'pages.clients.unmarkTestClient' : 'pages.clients.markTestClient',
+              ),
+              onClick: () => onToggleTestClient?.(email, isTestClient),
+            },
+          ],
+        }}
+      >
+        <Button
+          size="small"
+          type="text"
+          style={ICON_BUTTON_STYLE}
+          icon={<MoreOutlined aria-hidden />}
+          aria-label={t('more')}
+        />
+      </Dropdown>
     </Space>
   );
 });

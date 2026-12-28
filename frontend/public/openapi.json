@@ -78,11 +78,26 @@
           "externalTrafficInformURI": {
             "type": "string"
           },
+          "ghBackupEnable": {
+            "type": "boolean"
+          },
+          "ghBackupFile": {
+            "type": "string"
+          },
+          "ghBackupRepo": {
+            "type": "string"
+          },
+          "ghBackupToken": {
+            "type": "string"
+          },
           "happLinkEnable": {
             "type": "boolean"
           },
           "ipLimitAllowlist": {
             "type": "string"
+          },
+          "ipLimitDisconnectEnforce": {
+            "type": "boolean"
           },
           "ldapAutoCreate": {
             "type": "boolean"
@@ -625,8 +640,13 @@
           "externalSubUserAgent",
           "externalTrafficInformEnable",
           "externalTrafficInformURI",
+          "ghBackupEnable",
+          "ghBackupFile",
+          "ghBackupRepo",
+          "ghBackupToken",
           "happLinkEnable",
           "ipLimitAllowlist",
+          "ipLimitDisconnectEnforce",
           "ldapAutoCreate",
           "ldapAutoDelete",
           "ldapBaseDN",
@@ -845,6 +865,18 @@
           "externalTrafficInformURI": {
             "type": "string"
           },
+          "ghBackupEnable": {
+            "type": "boolean"
+          },
+          "ghBackupFile": {
+            "type": "string"
+          },
+          "ghBackupRepo": {
+            "type": "string"
+          },
+          "ghBackupToken": {
+            "type": "string"
+          },
           "happLinkEnable": {
             "type": "boolean"
           },
@@ -852,6 +884,9 @@
             "type": "boolean"
           },
           "hasDiscordBotToken": {
+            "type": "boolean"
+          },
+          "hasGhBackupToken": {
             "type": "boolean"
           },
           "hasLdapPassword": {
@@ -874,6 +909,9 @@
           },
           "ipLimitAllowlist": {
             "type": "string"
+          },
+          "ipLimitDisconnectEnforce": {
+            "type": "boolean"
           },
           "ldapAutoCreate": {
             "type": "boolean"
@@ -1416,9 +1454,14 @@
           "externalSubUserAgent",
           "externalTrafficInformEnable",
           "externalTrafficInformURI",
+          "ghBackupEnable",
+          "ghBackupFile",
+          "ghBackupRepo",
+          "ghBackupToken",
           "happLinkEnable",
           "hasApiToken",
           "hasDiscordBotToken",
+          "hasGhBackupToken",
           "hasLdapPassword",
           "hasNordSecret",
           "hasSmtpPassword",
@@ -1426,6 +1469,7 @@
           "hasTwoFactorToken",
           "hasWarpSecret",
           "ipLimitAllowlist",
+          "ipLimitDisconnectEnforce",
           "ldapAutoCreate",
           "ldapAutoDelete",
           "ldapBaseDN",
@@ -1796,6 +1840,10 @@
             "description": "Unique client identifier",
             "type": "string"
           },
+          "ipLimitAutoDisable": {
+            "description": "Disable the client when its IP limit is exceeded",
+            "type": "boolean"
+          },
           "keepAlive": {
             "description": "Numeric values or AmneziaWG ranges; 0 disables, omission preserves.",
             "oneOf": [
@@ -1809,6 +1857,11 @@
           },
           "limitIp": {
             "description": "IP limit for this client",
+            "type": "integer"
+          },
+          "limitSpeed": {
+            "description": "Per-client speed cap in bytes/sec, 0 = unlimited",
+            "format": "int64",
             "type": "integer"
           },
           "password": {
@@ -2034,6 +2087,9 @@
           "id": {
             "type": "integer"
           },
+          "ipLimitAutoDisable": {
+            "type": "boolean"
+          },
           "keepAlive": {
             "description": "Numeric values or AmneziaWG ranges.",
             "oneOf": [
@@ -2049,6 +2105,10 @@
             "type": "integer"
           },
           "limitIp": {
+            "type": "integer"
+          },
+          "limitSpeed": {
+            "format": "int64",
             "type": "integer"
           },
           "password": {
@@ -2120,9 +2180,11 @@
           "forwardedPorts",
           "group",
           "id",
+          "ipLimitAutoDisable",
           "keepAlive",
           "limitHwid",
           "limitIp",
+          "limitSpeed",
           "password",
           "preSharedKey",
           "privateKey",
@@ -2293,6 +2355,11 @@
             "example": 0,
             "type": "integer"
           },
+          "limitSpeed": {
+            "example": 0,
+            "format": "int64",
+            "type": "integer"
+          },
           "reset": {
             "example": 0,
             "type": "integer"
@@ -2340,6 +2407,7 @@
           "inboundIds",
           "limitHwid",
           "limitIp",
+          "limitSpeed",
           "reset",
           "resetDay",
           "resetMax",
@@ -7893,6 +7961,1364 @@
         }
       }
     },
+    "/panel/api/server/restorePoints": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "List DB restore points (auto snapshots taken before destructive imports).",
+        "operationId": "get_panel_api_server_restorePoints",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Create a restore point snapshot of the current DB now.",
+        "operationId": "post_panel_api_server_restorePoints",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/restorePoints/{id}/rollback": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Roll back to a restore point; snapshots current DB first. Panel restarts.",
+        "operationId": "post_panel_api_server_restorePoints_id_rollback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/restorePoints/{id}/delete": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Delete a restore point.",
+        "operationId": "post_panel_api_server_restorePoints_id_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/exportBundle": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Export migration bundle zip: DB + referenced certs/keys + manifest.",
+        "operationId": "get_panel_api_server_exportBundle",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/importBundle": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Import migration bundle; optional rewriteAddress/rewriteToPublicIP rewrites all addresses. Panel restarts.",
+        "operationId": "post_panel_api_server_importBundle",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/mergeImportDB": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Merge clients/inbounds/hosts from another panel DB without wiping current data.",
+        "operationId": "post_panel_api_server_mergeImportDB",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/server/exportEncryptedDb": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Export DB encrypted with a password (AES-256-GCM + scrypt).",
+        "operationId": "post_panel_api_server_exportEncryptedDb",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/security/sessions": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "List panel login sessions with IP, geo, device/browser.",
+        "operationId": "get_panel_api_security_sessions",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/security/sessions/kick/{id}": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Revoke a panel session.",
+        "operationId": "post_panel_api_security_sessions_kick_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/security/sessions/kickOthers": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Revoke all other panel sessions.",
+        "operationId": "post_panel_api_security_sessions_kickOthers",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/security/audit": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "List audit log entries (pagination + filters).",
+        "operationId": "get_panel_api_security_audit",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/security/loginLimiter": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Login lockout policy and tracked failures.",
+        "operationId": "get_panel_api_security_loginLimiter",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/security/loginLimiter/unblock": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Unblock a locked-out IP/username pair.",
+        "operationId": "post_panel_api_security_loginLimiter_unblock",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/diagnostics/health": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/diagnostics/health",
+        "operationId": "get_panel_api_diagnostics_health",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/diagnostics/speedTest": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/diagnostics/speedTest",
+        "operationId": "post_panel_api_diagnostics_speedTest",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/diagnostics/publicIp": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/diagnostics/publicIp",
+        "operationId": "get_panel_api_diagnostics_publicIp",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/diagnostics/dnsCheck": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/diagnostics/dnsCheck",
+        "operationId": "post_panel_api_diagnostics_dnsCheck",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/diagnostics/portCheck": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/diagnostics/portCheck",
+        "operationId": "post_panel_api_diagnostics_portCheck",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/acme/status": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/acme/status",
+        "operationId": "get_panel_api_acme_status",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/acme/issue": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/acme/issue",
+        "operationId": "post_panel_api_acme_issue",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/acme/renew": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/acme/renew",
+        "operationId": "post_panel_api_acme_renew",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/ops/daily-stats": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/ops/daily-stats",
+        "operationId": "get_panel_api_ops_daily_stats",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/ops/daily-stats/csv": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/ops/daily-stats/csv",
+        "operationId": "get_panel_api_ops_daily_stats_csv",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/ops/live-connections": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/ops/live-connections",
+        "operationId": "get_panel_api_ops_live_connections",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/ops/live-connections/disconnect": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/ops/live-connections/disconnect",
+        "operationId": "post_panel_api_ops_live_connections_disconnect",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/ops/routing-presets": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/ops/routing-presets",
+        "operationId": "get_panel_api_ops_routing_presets",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/ops/routing-presets/{preset}/apply": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/ops/routing-presets/:preset/apply",
+        "operationId": "post_panel_api_ops_routing_presets_preset_apply",
+        "parameters": [
+          {
+            "name": "preset",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/ops/routing-presets/{preset}/remove": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/ops/routing-presets/:preset/remove",
+        "operationId": "post_panel_api_ops_routing_presets_preset_remove",
+        "parameters": [
+          {
+            "name": "preset",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/plans": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/plans",
+        "operationId": "get_panel_api_clients_plans",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/plans/create": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/plans/create",
+        "operationId": "post_panel_api_clients_plans_create",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/plans/update/{id}": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/plans/update/:id",
+        "operationId": "post_panel_api_clients_plans_update_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/plans/delete/{id}": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/plans/delete/:id",
+        "operationId": "post_panel_api_clients_plans_delete_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/plans/apply/{email}": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/plans/apply/:email",
+        "operationId": "post_panel_api_clients_plans_apply_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/bulkRenew": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/bulkRenew",
+        "operationId": "post_panel_api_clients_bulkRenew",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/bulkCreateFromNames": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/bulkCreateFromNames",
+        "operationId": "post_panel_api_clients_bulkCreateFromNames",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/testClients": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/testClients",
+        "operationId": "get_panel_api_clients_testClients",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/{email}/rotateUuid": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/:email/rotateUuid",
+        "operationId": "post_panel_api_clients_email_rotateUuid",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/{email}/customerMessage": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/:email/customerMessage",
+        "operationId": "get_panel_api_clients_email_customerMessage",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/clients/{email}/testClient": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/:email/testClient",
+        "operationId": "post_panel_api_clients_email_testClient",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "/panel/api/clients/:email/testClient",
+        "operationId": "delete_panel_api_clients_email_testClient",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/server/getNewEchCert": {
       "post": {
         "tags": [
@@ -8645,6 +10071,7 @@
                         ],
                         "limitHwid": 0,
                         "limitIp": 0,
+                        "limitSpeed": 0,
                         "reset": 0,
                         "resetDay": 0,
                         "resetMax": 0,
@@ -16548,9 +17975,10 @@
                   "type": "string",
                   "enum": [
                     "xray",
-                    "tuic"
+                    "tuic",
+                    "node"
                   ],
-                  "description": "Present for native TUIC samples; omitted Xray samples default to xray."
+                  "description": "Present for native TUIC samples and for node-synced client deltas; omitted Xray samples default to xray."
                 },
                 "clientTrafficIntervalMs": {
                   "type": "integer",

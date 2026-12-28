@@ -83,6 +83,7 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/settings': ['settings', 'config', 'port', 'password', 'ssl', 'telegram'],
   '/xray': ['xray', 'templates', 'balancer', 'dns'],
   '/api-docs': ['api', 'api docs', 'swagger', 'rest api', 'endpoints'],
+  '/tools': ['tools', 'diagnostics', 'health', 'speed test', 'security', 'sessions', 'audit', 'stats'],
   '/sponsors': ['sponsors', 'sponsor', 'partners'],
 };
 

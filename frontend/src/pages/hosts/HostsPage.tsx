@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -12,10 +13,13 @@ import {
   Spin,
   Input,
   Statistic,
+  Tag,
+  Typography,
   message,
 } from 'antd';
-import { CheckCircleOutlined, GlobalOutlined, StopOutlined } from '@ant-design/icons';
+import { AimOutlined, CheckCircleOutlined, GlobalOutlined, StopOutlined } from '@ant-design/icons';
 
+import { HttpUtil } from '@/utils';
 import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useHostsQuery, type HostRecord } from '@/api/queries/useHostsQuery';
@@ -38,8 +42,16 @@ export default function HostsPage() {
   }, [messageApi]);
 
   const { hosts, loading, fetched, fetchError, refetch } = useHostsQuery();
-  const { bulkCreate, update, remove, setEnable, reorder, bulkSetEnable, bulkDel, replaceAllAddress } =
-    useHostMutations();
+  const {
+    bulkCreate,
+    update,
+    remove,
+    setEnable,
+    reorder,
+    bulkSetEnable,
+    bulkDel,
+    replaceAllAddress,
+  } = useHostMutations();
   const { data: inboundOptions = [] } = useInboundOptions();
 
   const [formOpen, setFormOpen] = useState(false);
@@ -49,15 +61,24 @@ export default function HostsPage() {
   const [addrOpen, setAddrOpen] = useState(false);
   const [addrValue, setAddrValue] = useState('');
   const [addrSaving, setAddrSaving] = useState(false);
+  const [addrDetecting, setAddrDetecting] = useState(false);
+  const [addrSource, setAddrSource] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = (searchParams.get('search') || '').trim().toLowerCase();
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
   const savingOrder = useRef(false);
-  const visibleHosts = useMemo(
-    () =>
-      pendingOrder
-        ? hosts.map((h) => ({ ...h, sortOrder: pendingOrder.indexOf(h.groupId) }))
-        : hosts,
-    [hosts, pendingOrder],
-  );
+  const visibleHosts = useMemo(() => {
+    const ordered = pendingOrder
+      ? hosts.map((h) => ({ ...h, sortOrder: pendingOrder.indexOf(h.groupId) }))
+      : hosts;
+    // Landing filter from the sidebar global search (?search=).
+    if (!searchQuery) return ordered;
+    return ordered.filter(
+      (h) =>
+        (h.remark || '').toLowerCase().includes(searchQuery) ||
+        (h.hosts ?? []).some((a) => a.toLowerCase().includes(searchQuery)),
+    );
+  }, [hosts, pendingOrder, searchQuery]);
 
   const onReorder = useCallback(
     async (groupIds: string[]) => {
@@ -163,6 +184,27 @@ export default function HostsPage() {
     });
   }, [selectedGroupIds, modal, t, bulkDel, messageApi]);
 
+  const onDetectPublicIp = useCallback(async () => {
+    setAddrDetecting(true);
+    try {
+      const msg = await HttpUtil.get<{ ip?: string; source?: string }>(
+        '/panel/api/diagnostics/publicIp?force=true',
+        undefined,
+        { silent: true },
+      );
+      if (msg?.success && msg.obj?.ip) {
+        setAddrValue(msg.obj.ip);
+        setAddrSource(msg.obj.source || '');
+      } else {
+        messageApi.error(msg?.msg || t('pages.hosts.detectPublicIpFailed'));
+      }
+    } catch {
+      messageApi.error(t('pages.hosts.detectPublicIpFailed'));
+    } finally {
+      setAddrDetecting(false);
+    }
+  }, [messageApi, t]);
+
   const onReplaceAllAddress = useCallback(async () => {
     const address = addrValue.trim();
     if (!address) return;
@@ -174,6 +216,7 @@ export default function HostsPage() {
         messageApi.success(t('pages.hosts.replaceAllAddressDone', { count }));
         setAddrOpen(false);
         setAddrValue('');
+        setAddrSource('');
       } else {
         messageApi.error(msg?.msg || t('somethingWentWrong'));
       }
@@ -259,6 +302,18 @@ export default function HostsPage() {
                     </Card>
                   </Col>
 
+                  {searchQuery && (
+                    <Col span={24}>
+                      <Tag
+                        color="blue"
+                        closable
+                        onClose={() => setSearchParams({}, { replace: true })}
+                      >
+                        {searchParams.get('search')}
+                      </Tag>
+                    </Col>
+                  )}
+
                   <Col span={24}>
                     <HostList
                       hosts={visibleHosts}
@@ -293,17 +348,46 @@ export default function HostsPage() {
           confirmLoading={addrSaving}
           okButtonProps={{ disabled: !addrValue.trim() }}
           onOk={onReplaceAllAddress}
-          onCancel={() => setAddrOpen(false)}
+          onCancel={() => {
+            setAddrOpen(false);
+            setAddrSource('');
+          }}
         >
           <p>{t('pages.hosts.replaceAllAddressHint')}</p>
           <Input
             value={addrValue}
-            onChange={(e) => setAddrValue(e.target.value)}
+            onChange={(e) => {
+              setAddrValue(e.target.value);
+              setAddrSource('');
+            }}
             onPressEnter={onReplaceAllAddress}
             placeholder={t('pages.hosts.replaceAllAddressPlaceholder')}
+            aria-label={t('pages.hosts.replaceAllAddressTitle')}
             dir="ltr"
             autoFocus
           />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              marginTop: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <Button
+              icon={<AimOutlined aria-hidden />}
+              loading={addrDetecting}
+              onClick={onDetectPublicIp}
+            >
+              {t('pages.hosts.detectPublicIp')}
+            </Button>
+            {addrSource && (
+              <Typography.Text type="secondary">
+                {t('pages.hosts.publicIpSourceLabel')}: <span dir="ltr">{addrSource}</span>
+              </Typography.Text>
+            )}
+          </div>
         </Modal>
 
         <HostFormModal

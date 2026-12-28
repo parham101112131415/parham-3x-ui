@@ -32,6 +32,13 @@ type AllSetting struct {
 	IpLimitAllowlist      string `json:"ipLimitAllowlist" form:"ipLimitAllowlist"`
 	PanelOutbound         string `json:"panelOutbound" form:"panelOutbound"`
 
+	ExpiryWarnEnable         bool   `json:"expiryWarnEnable" form:"expiryWarnEnable"`
+	ExpiryWarnDays           int    `json:"expiryWarnDays" form:"expiryWarnDays" validate:"gte=1"`
+	TrafficWarnEnable        bool   `json:"trafficWarnEnable" form:"trafficWarnEnable"`
+	TrafficWarnPercent       int    `json:"trafficWarnPercent" form:"trafficWarnPercent" validate:"gte=1,lte=100"`
+	XrayDailyRestartTime     string `json:"xrayDailyRestartTime" form:"xrayDailyRestartTime"`
+	InboundQuotaNotifyEnable bool   `json:"inboundQuotaNotifyEnable" form:"inboundQuotaNotifyEnable"`
+
 	PageSize                   int    `json:"pageSize" form:"pageSize" validate:"gte=0,lte=1000"`
 	ExpireDiff                 int    `json:"expireDiff" form:"expireDiff" validate:"gte=0"`
 	TrafficDiff                int    `json:"trafficDiff" form:"trafficDiff" validate:"gte=0,lte=100"`
