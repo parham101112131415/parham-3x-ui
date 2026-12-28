@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -1288,12 +1286,14 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 	}
 
 	type prepared struct {
-		client     model.Client
-		inboundIds []int
-		limitHwid  int
-		payloadIdx int
-		reused     bool
+		client           model.Client
+		inboundIds       []int
+		limitHwid        int
+		payloadIdx       int
+		reused           bool
+		testAutoDeleteAt int64
 	}
+	planCache := map[int]*model.Plan{}
 	prep := make([]prepared, 0, len(payloads))
 	emails := make([]string, 0, len(payloads))
 	subIDs := make([]string, 0, len(payloads))
@@ -1333,8 +1333,30 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 		}
 
 		client.Email = email
+		if payloads[i].PlanId > 0 {
+			plan, cached := planCache[payloads[i].PlanId]
+			if !cached {
+				var planErr error
+				plan, planErr = (&PlanService{}).GetPlan(payloads[i].PlanId)
+				if planErr != nil {
+					skip(email, planErr.Error())
+					continue
+				}
+				planCache[payloads[i].PlanId] = plan
+			}
+			applyPlanValues(&client, plan, PlanApplyFromNow, time.Now().UnixMilli())
+		}
+		var testAutoDeleteAt int64
+		if payloads[i].TestHours < 0 {
+			skip(email, "testHours must not be negative")
+			continue
+		}
+		if payloads[i].TestHours > 0 {
+			testAutoDeleteAt = time.Now().Add(time.Duration(payloads[i].TestHours * float64(time.Hour))).UnixMilli()
+			capExpiryForTestClient(&client, testAutoDeleteAt)
+		}
 		if client.SubID == "" {
-			client.SubID = uuid.NewString()
+			client.SubID = client.Email
 		}
 		// Preserve enable (omit→true in UnmarshalJSON; explicit false kept) (#6478).
 		now := time.Now().UnixMilli()
@@ -1355,7 +1377,7 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 		seenEmail[le] = struct{}{}
 		seenSubID[client.SubID] = le
 
-		prep = append(prep, prepared{client: client, inboundIds: payloads[i].InboundIds, limitHwid: payloads[i].LimitHwid, payloadIdx: i})
+		prep = append(prep, prepared{client: client, inboundIds: payloads[i].InboundIds, limitHwid: payloads[i].LimitHwid, payloadIdx: i, testAutoDeleteAt: testAutoDeleteAt})
 		emails = append(emails, email)
 		subIDs = append(subIDs, client.SubID)
 	}
@@ -1509,6 +1531,14 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 		if err := s.setClientLimitHwidByEmail(prep[idx].client.Email, prep[idx].limitHwid); err != nil {
 			skip(prep[idx].client.Email, err.Error())
 			continue
+		}
+		// Only a genuinely new client becomes a test client; a reused
+		// identity must not gain an auto-delete deadline from a bulk retry.
+		if prep[idx].testAutoDeleteAt > 0 && !prep[idx].reused {
+			if err := markTestClientByEmail(prep[idx].client.Email, prep[idx].testAutoDeleteAt); err != nil {
+				skip(prep[idx].client.Email, err.Error())
+				continue
+			}
 		}
 		result.Created++
 		if !prep[idx].reused {

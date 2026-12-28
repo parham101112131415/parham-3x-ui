@@ -236,6 +236,11 @@ func (a *APIController) initRouter(g *gin.RouterGroup) {
 	// Security center — sessions, audit log, login limiter
 	NewSecurityCenterController(api)
 
+	diagnostics := api.Group("/diagnostics")
+	NewDiagnosticsController(diagnostics)
+	NewAcmeController(api)
+	NewParhamOpsController(api)
+
 	// Extra routes
 	api.POST("/backuptotgbot", a.BackuptoTgbot)
 }

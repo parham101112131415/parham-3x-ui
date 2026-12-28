@@ -899,6 +899,141 @@ export const sections: readonly Section[] = [
         summary: 'Unblock a locked-out IP/username pair.',
       },
       {
+        method: 'GET',
+        path: '/panel/api/diagnostics/health',
+        summary: '/panel/api/diagnostics/health',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/diagnostics/speedTest',
+        summary: '/panel/api/diagnostics/speedTest',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/diagnostics/publicIp',
+        summary: '/panel/api/diagnostics/publicIp',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/diagnostics/dnsCheck',
+        summary: '/panel/api/diagnostics/dnsCheck',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/diagnostics/portCheck',
+        summary: '/panel/api/diagnostics/portCheck',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/acme/status',
+        summary: '/panel/api/acme/status',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/acme/issue',
+        summary: '/panel/api/acme/issue',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/acme/renew',
+        summary: '/panel/api/acme/renew',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/ops/daily-stats',
+        summary: '/panel/api/ops/daily-stats',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/ops/daily-stats/csv',
+        summary: '/panel/api/ops/daily-stats/csv',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/ops/live-connections',
+        summary: '/panel/api/ops/live-connections',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/ops/live-connections/disconnect',
+        summary: '/panel/api/ops/live-connections/disconnect',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/ops/routing-presets',
+        summary: '/panel/api/ops/routing-presets',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/ops/routing-presets/:preset/apply',
+        summary: '/panel/api/ops/routing-presets/:preset/apply',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/ops/routing-presets/:preset/remove',
+        summary: '/panel/api/ops/routing-presets/:preset/remove',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/plans',
+        summary: '/panel/api/clients/plans',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/plans/create',
+        summary: '/panel/api/clients/plans/create',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/plans/update/:id',
+        summary: '/panel/api/clients/plans/update/:id',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/plans/delete/:id',
+        summary: '/panel/api/clients/plans/delete/:id',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/plans/apply/:email',
+        summary: '/panel/api/clients/plans/apply/:email',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/bulkRenew',
+        summary: '/panel/api/clients/bulkRenew',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/bulkCreateFromNames',
+        summary: '/panel/api/clients/bulkCreateFromNames',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/testClients',
+        summary: '/panel/api/clients/testClients',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/:email/rotateUuid',
+        summary: '/panel/api/clients/:email/rotateUuid',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/:email/customerMessage',
+        summary: '/panel/api/clients/:email/customerMessage',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/clients/:email/testClient',
+        summary: '/panel/api/clients/:email/testClient',
+      },
+      {
+        method: 'DELETE',
+        path: '/panel/api/clients/:email/testClient',
+        summary: '/panel/api/clients/:email/testClient',
+      },
+      {
         method: 'POST',
         path: '/panel/api/server/getNewEchCert',
         summary:

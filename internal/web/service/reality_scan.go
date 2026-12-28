@@ -70,7 +70,11 @@ type RealityScanResult struct {
 	NotAfter       string   `json:"notAfter" example:"2026-08-01T00:00:00Z"`
 	ServerNames    []string `json:"serverNames"`
 	LatencyMs      int      `json:"latencyMs" example:"180"`
-	Reason         string   `json:"reason" example:""`
+	// Recommended marks the single best suggestion: the first feasible
+	// result after sorting (feasible-first, then lowest latency). Exactly
+	// one result carries it, and only when at least one is feasible.
+	Recommended bool   `json:"recommended" example:"true"`
+	Reason      string `json:"reason" example:""`
 }
 
 type realityProbeTask struct {
@@ -448,6 +452,9 @@ func betterRealityResult(a, b *RealityScanResult) bool {
 	return a.LatencyMs > 0 && (b.LatencyMs == 0 || a.LatencyMs < b.LatencyMs)
 }
 
+// sortRealityResults ranks feasible targets first, then by latency
+// (unmeasured latency 0 sorts last within its group), and flags the best
+// feasible result as Recommended so the UI can highlight one suggestion.
 func sortRealityResults(results []*RealityScanResult) {
 	slices.SortStableFunc(results, func(a, b *RealityScanResult) int {
 		if a.Feasible != b.Feasible {
@@ -456,8 +463,17 @@ func sortRealityResults(results []*RealityScanResult) {
 			}
 			return 1
 		}
+		switch {
+		case a.LatencyMs == 0 && b.LatencyMs != 0:
+			return 1
+		case a.LatencyMs != 0 && b.LatencyMs == 0:
+			return -1
+		}
 		return a.LatencyMs - b.LatencyMs
 	})
+	for i, r := range results {
+		r.Recommended = i == 0 && r.Feasible
+	}
 }
 
 // writeProxyProtocolHeader emits a PROXY protocol header describing the local

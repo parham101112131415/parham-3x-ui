@@ -1758,6 +1758,7 @@ var hostBoundSettingKeys = []string{
 	"secret", "panelGuid",
 	"nodeMtlsCaCertPem", "nodeMtlsCaKeyPem", "nodeMtlsClientCertPem",
 	"nodeMtlsClientKeyPem", "nodeMtlsClientCertSha256", "nodeMtlsClientCAPem",
+	"acmeEnable", "acmeDomain", "acmeEmail", "acmeStaging", "acmeLastIssued", "acmeLastError",
 }
 
 // hostBoundSnapshot records this machine's values, and just as importantly

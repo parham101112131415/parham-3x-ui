@@ -95,6 +95,10 @@ func allModels() []any {
 		&model.TuicTrafficReceipt{},
 		&model.PanelSession{},
 		&model.AuditLog{},
+		&model.NotifyDedupeState{},
+		&model.DailyClientTraffic{},
+		&model.Plan{},
+		&model.TestClient{},
 	}
 }
 

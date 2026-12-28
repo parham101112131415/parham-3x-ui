@@ -276,6 +276,33 @@ var defaultValueMap = map[string]string{
 	"ghBackupToken":  "",
 	"ghBackupRepo":   "parham101112131415/parham-panel-backup",
 	"ghBackupFile":   "",
+
+	// Let's Encrypt / ACME certificate issuance (parham). Kept out of
+	// entity.AllSetting like the node mTLS material: these are managed only
+	// through the dedicated /panel/api/acme endpoints, never the generic
+	// settings form/export. acmeEnable is the auto-renew toggle; the account
+	// key and issued cert/key live as files under <DB folder>/certs/.
+	"acmeEnable":     "false",
+	"acmeDomain":     "",
+	"acmeEmail":      "",
+	"acmeStaging":    "false",
+	"acmeLastIssued": "0",
+	"acmeLastError":  "",
+
+	// Client expiry/traffic warnings to Telegram admins (parham): warn once
+	// per client per threshold when expiry is within expiryWarnDays or
+	// traffic use reaches trafficWarnPercent of the client's total.
+	"expiryWarnEnable":   "true",
+	"expiryWarnDays":     "3",
+	"trafficWarnEnable":  "true",
+	"trafficWarnPercent": "90",
+
+	// Scheduled daily xray restart (parham): panel-local "HH:MM", empty = off.
+	"xrayDailyRestartTime": "",
+
+	// Notify Telegram admins when an inbound hits its total traffic quota
+	// and is disabled (parham). Enforcement itself is always on.
+	"inboundQuotaNotifyEnable": "true",
 }
 
 // SettingService provides business logic for application settings management.
@@ -1766,6 +1793,80 @@ func (s *SettingService) SetIpLimitDisconnectEnforce(value bool) error {
 	return s.setBool("ipLimitDisconnectEnforce", value)
 }
 
+func (s *SettingService) GetExpiryWarnEnable() (bool, error) {
+	return s.getBool("expiryWarnEnable")
+}
+
+func (s *SettingService) SetExpiryWarnEnable(value bool) error {
+	return s.setBool("expiryWarnEnable", value)
+}
+
+// GetExpiryWarnDays returns the expiry-warning window in days; a stored
+// value below 1 falls back to the default of 3.
+func (s *SettingService) GetExpiryWarnDays() (int, error) {
+	days, err := s.getInt("expiryWarnDays")
+	if err != nil || days < 1 {
+		return 3, err
+	}
+	return days, nil
+}
+
+func (s *SettingService) SetExpiryWarnDays(value int) error {
+	if value < 1 {
+		return common.NewError("expiryWarnDays must be at least 1")
+	}
+	return s.setInt("expiryWarnDays", value)
+}
+
+func (s *SettingService) GetTrafficWarnEnable() (bool, error) {
+	return s.getBool("trafficWarnEnable")
+}
+
+func (s *SettingService) SetTrafficWarnEnable(value bool) error {
+	return s.setBool("trafficWarnEnable", value)
+}
+
+// GetTrafficWarnPercent returns the traffic-warning threshold as a percent
+// of the client's total; a stored value outside 1-100 falls back to 90.
+func (s *SettingService) GetTrafficWarnPercent() (int, error) {
+	pct, err := s.getInt("trafficWarnPercent")
+	if err != nil || pct < 1 || pct > 100 {
+		return 90, err
+	}
+	return pct, nil
+}
+
+func (s *SettingService) SetTrafficWarnPercent(value int) error {
+	if value < 1 || value > 100 {
+		return common.NewError("trafficWarnPercent must be between 1 and 100")
+	}
+	return s.setInt("trafficWarnPercent", value)
+}
+
+// GetXrayDailyRestartTime returns the scheduled daily xray restart time as
+// panel-local "HH:MM", or "" when the schedule is off.
+func (s *SettingService) GetXrayDailyRestartTime() (string, error) {
+	return s.getString("xrayDailyRestartTime")
+}
+
+func (s *SettingService) SetXrayDailyRestartTime(value string) error {
+	value = strings.TrimSpace(value)
+	if value != "" {
+		if _, err := time.Parse("15:04", value); err != nil {
+			return common.NewError("xrayDailyRestartTime must be HH:MM or empty")
+		}
+	}
+	return s.setString("xrayDailyRestartTime", value)
+}
+
+func (s *SettingService) GetInboundQuotaNotifyEnable() (bool, error) {
+	return s.getBool("inboundQuotaNotifyEnable")
+}
+
+func (s *SettingService) SetInboundQuotaNotifyEnable(value bool) error {
+	return s.setBool("inboundQuotaNotifyEnable", value)
+}
+
 func (s *SettingService) GetGhBackupEnable() (bool, error) {
 	return s.getBool("ghBackupEnable")
 }
@@ -1796,6 +1897,70 @@ func (s *SettingService) GetGhBackupFile() (string, error) {
 
 func (s *SettingService) SetGhBackupFile(value string) error {
 	return s.setString("ghBackupFile", value)
+}
+
+// GetAcmeEnable reports whether automatic Let's Encrypt renewal is on.
+func (s *SettingService) GetAcmeEnable() (bool, error) {
+	return s.getBool("acmeEnable")
+}
+
+func (s *SettingService) SetAcmeEnable(value bool) error {
+	return s.setBool("acmeEnable", value)
+}
+
+// GetAcmeDomain returns the domain the ACME certificate is issued for.
+func (s *SettingService) GetAcmeDomain() (string, error) {
+	return s.getString("acmeDomain")
+}
+
+func (s *SettingService) SetAcmeDomain(value string) error {
+	return s.setString("acmeDomain", value)
+}
+
+// GetAcmeEmail returns the contact email registered with the ACME account.
+func (s *SettingService) GetAcmeEmail() (string, error) {
+	return s.getString("acmeEmail")
+}
+
+func (s *SettingService) SetAcmeEmail(value string) error {
+	return s.setString("acmeEmail", value)
+}
+
+// GetAcmeStaging reports whether issuance targets the Let's Encrypt staging
+// directory (untrusted certs, generous rate limits) instead of production.
+func (s *SettingService) GetAcmeStaging() (bool, error) {
+	return s.getBool("acmeStaging")
+}
+
+func (s *SettingService) SetAcmeStaging(value bool) error {
+	return s.setBool("acmeStaging", value)
+}
+
+// GetAcmeLastIssued returns the unix time of the last successful issuance,
+// or 0 when no certificate has been issued through the panel yet.
+func (s *SettingService) GetAcmeLastIssued() (int64, error) {
+	str, err := s.getString("acmeLastIssued")
+	if err != nil {
+		return 0, err
+	}
+	if str == "" {
+		return 0, nil
+	}
+	return strconv.ParseInt(str, 10, 64)
+}
+
+func (s *SettingService) SetAcmeLastIssued(value int64) error {
+	return s.setString("acmeLastIssued", strconv.FormatInt(value, 10))
+}
+
+// GetAcmeLastError returns the last issuance/renewal failure message, empty
+// after a successful issuance.
+func (s *SettingService) GetAcmeLastError() (string, error) {
+	return s.getString("acmeLastError")
+}
+
+func (s *SettingService) SetAcmeLastError(value string) error {
+	return s.setString("acmeLastError", value)
 }
 
 func (s *SettingService) GetDiscordLang() (string, error) {

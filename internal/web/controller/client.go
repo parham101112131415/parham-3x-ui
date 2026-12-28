@@ -81,6 +81,16 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.POST("/bulkAttach", a.bulkAttach)
 	g.POST("/bulkDetach", a.bulkDetach)
 	g.POST("/bulkResetTraffic", a.bulkResetTraffic)
+	// Client/plan extras (items 17-20, 34, 35); handlers in client_extras.go
+	// and plan.go.
+	NewPlanController(g)
+	g.POST("/bulkRenew", a.bulkRenew)
+	g.POST("/bulkCreateFromNames", a.bulkCreateFromNames)
+	g.POST("/:email/rotateUuid", a.rotateUuid)
+	g.GET("/:email/customerMessage", a.customerMessage)
+	g.POST("/:email/testClient", a.markTestClient)
+	g.DELETE("/:email/testClient", a.unmarkTestClient)
+	g.GET("/testClients", a.listTestClients)
 	g.POST("/resetTraffic/:email", a.resetTrafficByEmail)
 	g.POST("/updateTraffic/:email", a.updateTrafficByEmail)
 	g.POST("/ips/:email", a.getIps)
@@ -162,6 +172,8 @@ func (a *ClientController) buildClientPayload(rec *model.ClientRecord) (gin.H, e
 		"externalLinks":    externalLinks,
 		"usedTraffic":      usedTraffic,
 		"tunnelAllowedIPs": tunnelAllowedIPs,
+		// Test-client auto-delete deadline (unix millis), 0 = not a test client.
+		"autoDeleteAt": a.clientService.AutoDeleteAtForEmail(rec.Email),
 	}, nil
 }
 

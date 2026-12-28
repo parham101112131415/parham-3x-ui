@@ -202,9 +202,26 @@ func (s *ClientService) Create(inboundSvc *InboundService, payload *ClientCreate
 	if len(payload.InboundIds) == 0 {
 		return false, common.NewError("at least one inbound is required")
 	}
+	if payload.TestHours < 0 {
+		return false, common.NewError("testHours must not be negative")
+	}
+	if payload.PlanId > 0 {
+		plan, planErr := (&PlanService{}).GetPlan(payload.PlanId)
+		if planErr != nil {
+			return false, planErr
+		}
+		applyPlanValues(&client, plan, PlanApplyFromNow, time.Now().UnixMilli())
+	}
+	var testAutoDeleteAt int64
+	if payload.TestHours > 0 {
+		testAutoDeleteAt = time.Now().Add(time.Duration(payload.TestHours * float64(time.Hour))).UnixMilli()
+		capExpiryForTestClient(&client, testAutoDeleteAt)
+	}
 
+	// Item 10: an omitted subId defaults to the email, so the sub link ends
+	// with the customer's name instead of a random UUID.
 	if client.SubID == "" {
-		client.SubID = uuid.NewString()
+		client.SubID = client.Email
 	}
 	// Enable: omit defaults true via ClientCreatePayload.UnmarshalJSON; explicit false kept.
 	now := time.Now().UnixMilli()
@@ -294,6 +311,11 @@ func (s *ClientService) Create(inboundSvc *InboundService, payload *ClientCreate
 		if err := database.GetDB().Model(&model.ClientRecord{}).
 			Where("email = ?", client.Email).
 			Update("client_host_rule_ids", model.EncodeClientHostRuleIds(client.ClientHostRuleIds)).Error; err != nil {
+			return needRestart, err
+		}
+	}
+	if testAutoDeleteAt > 0 {
+		if err := markTestClientByEmail(client.Email, testAutoDeleteAt); err != nil {
 			return needRestart, err
 		}
 	}
@@ -730,7 +752,7 @@ func (s *ClientService) Update(inboundSvc *InboundService, id int, updated model
 		updated.SubID = existing.SubID
 	}
 	if updated.SubID == "" {
-		updated.SubID = uuid.NewString()
+		updated.SubID = updated.Email
 	}
 	updated.UpdatedAt = time.Now().UnixMilli()
 	if updated.CreatedAt == 0 {

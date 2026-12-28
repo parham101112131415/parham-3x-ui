@@ -405,7 +405,12 @@ func (s *ClientService) AddInboundClient(inboundSvc *InboundService, data *model
 			cm["updated_at"] = nowTs
 			existingSub, _ := cm["subId"].(string)
 			if strings.TrimSpace(existingSub) == "" {
-				cm["subId"] = random.NumLower(16)
+				// Item 10: default subId is the email, matching Create.
+				if email, _ := cm["email"].(string); strings.TrimSpace(email) != "" {
+					cm["subId"] = email
+				} else {
+					cm["subId"] = random.NumLower(16)
+				}
 			}
 			interfaceClients[i] = cm
 		}

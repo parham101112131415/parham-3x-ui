@@ -387,6 +387,12 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	_, _ = s.cron.AddJob(cadenceXrayLogPrune, job.NewPruneXrayLogsJob())
 	_, _ = s.cron.AddJob("@hourly", job.NewWarpIpJob())
 	_, _ = s.cron.AddJob("@hourly", job.NewGithubBackupJob())
+	_, _ = s.cron.AddJob("@daily", job.NewAcmeRenewJob())
+	_, _ = s.cron.AddJob("@hourly", job.NewClientWarnJob())
+	_, _ = s.cron.AddJob("@every 1m", job.NewInboundQuotaJob())
+	_, _ = s.cron.AddJob("@every 1m", job.NewScheduledXrayRestartJob())
+	_, _ = s.cron.AddJob("@hourly", job.NewDailyTrafficSnapshotJob())
+	_, _ = s.cron.AddJob("@every 1m", job.NewTestClientCleanupJob())
 	_, _ = s.cron.AddJob("@every 1m", job.NewShareWatchJob())
 	_, _ = s.cron.AddJob(cadenceAdultSiteWatch, job.NewAdultSiteWatchJob())
 

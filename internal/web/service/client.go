@@ -70,6 +70,12 @@ type ClientCreatePayload struct {
 	InboundIds []int                  `json:"inboundIds"`
 	LimitHwid  int                    `json:"-"`
 	Traffic    *ClientPortableTraffic `json:"traffic,omitempty"`
+	// PlanId, when > 0, stamps the plan's quota/expiry onto the client at
+	// create time (fromNow mode), overriding the payload's totalGB/expiryTime.
+	PlanId int `json:"planId,omitempty"`
+	// TestHours, when > 0, makes the new client a test client that is
+	// deleted outright that many hours after creation (see client_test_client.go).
+	TestHours float64 `json:"testHours,omitempty"`
 }
 
 const sqlInChunk = 400
@@ -84,6 +90,8 @@ func (p *ClientCreatePayload) UnmarshalJSON(data []byte) error {
 		Client     json.RawMessage        `json:"client"`
 		InboundIds []int                  `json:"inboundIds"`
 		Traffic    *ClientPortableTraffic `json:"traffic"`
+		PlanId     int                    `json:"planId"`
+		TestHours  float64                `json:"testHours"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -98,6 +106,8 @@ func (p *ClientCreatePayload) UnmarshalJSON(data []byte) error {
 	p.InboundIds = raw.InboundIds
 	p.LimitHwid = withHwid.LimitHwid
 	p.Traffic = raw.Traffic
+	p.PlanId = raw.PlanId
+	p.TestHours = raw.TestHours
 	// Omit enable → true (legacy API); explicit false is preserved (#6478).
 	var keys map[string]json.RawMessage
 	if len(raw.Client) > 0 && json.Unmarshal(raw.Client, &keys) == nil {
@@ -113,9 +123,13 @@ func (p ClientCreatePayload) MarshalJSON() ([]byte, error) {
 		Client     clientPayloadWithHwid  `json:"client"`
 		InboundIds []int                  `json:"inboundIds"`
 		Traffic    *ClientPortableTraffic `json:"traffic,omitempty"`
+		PlanId     int                    `json:"planId,omitempty"`
+		TestHours  float64                `json:"testHours,omitempty"`
 	}{
 		Client:     clientPayloadWithHwid{Client: p.Client, LimitHwid: p.LimitHwid},
 		InboundIds: p.InboundIds,
 		Traffic:    p.Traffic,
+		PlanId:     p.PlanId,
+		TestHours:  p.TestHours,
 	})
 }
