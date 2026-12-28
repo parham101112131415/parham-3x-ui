@@ -2519,7 +2519,12 @@
         "badTag": "برچسب نامعتبر",
         "badVlessRoute": "یک عدد بین 0 تا 65535 وارد کنید"
       },
-      "dragToReorder": "برای تغییر ترتیب {name} بکشید"
+      "dragToReorder": "برای تغییر ترتیب {name} بکشید",
+      "replaceAllAddress": "تغییر همه آدرس‌ها",
+      "replaceAllAddressTitle": "تغییر آدرس همه هاست‌ها",
+      "replaceAllAddressHint": "آدرس جدید رو وارد کن؛ آدرس همه هاست‌ها، IP لیسن اینباندها و آدرس ساب با یه کلیک عوض میشه. پورت هر هاست سر جاش میمونه.",
+      "replaceAllAddressPlaceholder": "مثلاً 185.181.113.105 یا دامنه",
+      "replaceAllAddressDone": "آدرس {count} هاست عوض شد"
     },
     "sponsors": {
       "title": "اسپانسرها",

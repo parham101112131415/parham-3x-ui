@@ -1,6 +1,8 @@
 package service
 
 import (
+	"net"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -441,6 +443,110 @@ func (s *HostService) ReorderHostGroups(groupIds []string) error {
 		}
 		return nil
 	})
+}
+
+// ReplaceAllAddressesResult counts what a bulk address change touched.
+type ReplaceAllAddressesResult struct {
+	Hosts    int    `json:"hosts"`
+	Inbounds int    `json:"inbounds"`
+	Settings int    `json:"settings"`
+	Address  string `json:"address"`
+}
+
+// ReplaceAllAddresses points every host at the new address in one go, so a
+// server IP/domain change does not mean editing each host by hand. SNI and
+// Host-header values that were just the old address follow it, inbound
+// listen IPs move too (when the new address is an IP), and the subscription
+// URI host is rewritten keeping its scheme, port and path.
+func (s *HostService) ReplaceAllAddresses(raw string) (*ReplaceAllAddressesResult, error) {
+	addr := strings.TrimSpace(raw)
+	addr = strings.TrimPrefix(addr, "http://")
+	addr = strings.TrimPrefix(addr, "https://")
+	if i := strings.Index(addr, "/"); i >= 0 {
+		addr = addr[:i]
+	}
+	addr, _ = parseHostAndPort(addr, 0)
+	if addr == "" || strings.ContainsAny(addr, " \t") {
+		return nil, common.NewError("address is required")
+	}
+	res := &ReplaceAllAddressesResult{Address: addr}
+	err := database.GetDB().Transaction(func(tx *gorm.DB) error {
+		var hosts []*model.Host
+		if err := tx.Find(&hosts).Error; err != nil {
+			return err
+		}
+		oldAddrs := map[string]bool{}
+		for _, h := range hosts {
+			if h.Address != "" {
+				oldAddrs[h.Address] = true
+			}
+			if h.Sni == h.Address && h.Address != "" {
+				h.Sni = addr
+			}
+			for i, sni := range h.Snis {
+				if sni == h.Address && h.Address != "" {
+					h.Snis[i] = addr
+				}
+			}
+			if h.HostHeader == h.Address && h.Address != "" {
+				h.HostHeader = addr
+			}
+			h.Address = addr
+			if err := tx.Save(h).Error; err != nil {
+				return err
+			}
+			res.Hosts++
+		}
+		if net.ParseIP(addr) != nil {
+			var inbounds []*model.Inbound
+			if err := tx.Find(&inbounds).Error; err != nil {
+				return err
+			}
+			for _, ib := range inbounds {
+				if ip := net.ParseIP(strings.TrimSpace(ib.Listen)); ip != nil && !ip.IsUnspecified() && ib.Listen != addr {
+					ib.Listen = addr
+					if err := tx.Save(ib).Error; err != nil {
+						return err
+					}
+					res.Inbounds++
+				}
+			}
+		}
+		var settings []*model.Setting
+		if err := tx.Where("key IN ?", []string{"subURI", "webDomain", "subDomain"}).Find(&settings).Error; err != nil {
+			return err
+		}
+		for _, st := range settings {
+			next := st.Value
+			if st.Key == "subURI" {
+				if u, err := url.Parse(st.Value); err == nil && u.Hostname() != "" {
+					host := addr
+					if strings.Contains(addr, ":") {
+						host = "[" + addr + "]"
+					}
+					if port := u.Port(); port != "" {
+						host += ":" + port
+					}
+					u.Host = host
+					next = u.String()
+				}
+			} else if oldAddrs[strings.TrimSpace(st.Value)] {
+				next = addr
+			}
+			if next != st.Value {
+				st.Value = next
+				if err := tx.Save(st).Error; err != nil {
+					return err
+				}
+				res.Settings++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 func (s *HostService) GetAllTags() ([]string, error) {

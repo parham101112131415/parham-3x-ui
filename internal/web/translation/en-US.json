@@ -1235,7 +1235,12 @@
         "badTag": "Invalid tag",
         "badVlessRoute": "Enter a single number between 0 and 65535"
       },
-      "dragToReorder": "Drag to reorder {name}"
+      "dragToReorder": "Drag to reorder {name}",
+      "replaceAllAddress": "Change all addresses",
+      "replaceAllAddressTitle": "Change every host address",
+      "replaceAllAddressHint": "Enter the new address; every host address, inbound listen IP and the subscription URI host change in one click. Each host keeps its port.",
+      "replaceAllAddressPlaceholder": "e.g. 185.181.113.105 or a domain",
+      "replaceAllAddressDone": "{count} host address(es) updated"
     },
     "nodes": {
       "addNode": "Add Node",

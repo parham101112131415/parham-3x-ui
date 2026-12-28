@@ -12,6 +12,7 @@ import (
 
 type HostController struct {
 	hostService service.HostService
+	xrayService service.XrayService
 }
 
 func NewHostController(g *gin.RouterGroup) *HostController {
@@ -35,6 +36,7 @@ func (a *HostController) initRouter(g *gin.RouterGroup) {
 	g.POST("/bulk/add", a.add)
 	g.POST("/bulk/setEnable", a.bulkSetEnable)
 	g.POST("/bulk/del", a.bulkDel)
+	g.POST("/bulk/address", a.bulkAddress)
 }
 
 func (a *HostController) list(c *gin.Context) {
@@ -186,4 +188,25 @@ func (a *HostController) bulkDel(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.hosts.toasts.delete"), nil)
+}
+
+// bulkAddress rewrites every host address (plus listen IPs and the sub URI
+// host) to the given address in one click.
+func (a *HostController) bulkAddress(c *gin.Context) {
+	var req struct {
+		Address string `json:"address" form:"address"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.hosts.toasts.update"), err)
+		return
+	}
+	res, err := a.hostService.ReplaceAllAddresses(req.Address)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.hosts.toasts.update"), err)
+		return
+	}
+	if res.Inbounds > 0 {
+		a.xrayService.SetToNeedRestart()
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.hosts.toasts.update"), res, nil)
 }

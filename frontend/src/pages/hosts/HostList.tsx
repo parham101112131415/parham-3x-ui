@@ -10,6 +10,7 @@ import {
   GlobalOutlined,
   HolderOutlined,
   PlusOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 
 import type { HostRecord } from '@/api/queries/useHostsQuery';
@@ -33,6 +34,7 @@ interface HostListProps {
   reordering?: boolean;
   onBulkEnable: (enable: boolean) => void;
   onBulkDelete: () => void;
+  onReplaceAllAddress: () => void;
 }
 
 const INBOUND_PROTOCOL_COLORS: Record<string, string> = {
@@ -87,6 +89,7 @@ export default function HostList(props: HostListProps) {
     reordering,
     onBulkEnable,
     onBulkDelete,
+    onReplaceAllAddress,
   } = props;
 
   const inboundsMap = useMemo(() => {
@@ -320,9 +323,14 @@ export default function HostList(props: HostListProps) {
   const toolbar = (
     <div className="card-toolbar">
       {selectedGroupIds.length === 0 ? (
-        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={onAdd}>
-          {!isMobile && t('pages.hosts.addHost')}
-        </Button>
+        <>
+          <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={onAdd}>
+            {!isMobile && t('pages.hosts.addHost')}
+          </Button>
+          <Button icon={<SwapOutlined aria-hidden />} onClick={onReplaceAllAddress}>
+            {!isMobile && t('pages.hosts.replaceAllAddress')}
+          </Button>
+        </>
       ) : (
         <>
           <Tag

@@ -164,3 +164,53 @@ func TestHostController_AuthInherited(t *testing.T) {
 		t.Fatalf("unauthenticated hosts/list = %d, want 401 (auth inherited)", w.Code)
 	}
 }
+
+func TestHostController_BulkAddress(t *testing.T) {
+	newHostTestDB(t)
+	engine := gin.New()
+	NewHostController(engine.Group("/panel/api/hosts"))
+
+	ib := &model.Inbound{Tag: "ctl", Enable: true, Listen: "10.0.0.1", Port: 5443, Protocol: model.VLESS, Settings: `{"clients":[]}`}
+	if err := database.GetDB().Create(ib).Error; err != nil {
+		t.Fatalf("seed inbound: %v", err)
+	}
+	hosts := []*model.Host{
+		{GroupId: "g1", InboundId: ib.Id, Remark: "h1", Address: "10.0.0.1", Port: 8443, Sni: "10.0.0.1", Snis: []string{"10.0.0.1"}},
+		{GroupId: "g2", InboundId: ib.Id, Remark: "h2", Address: "old.example.com", Port: 443, Sni: "cdn.example.com"},
+	}
+	if err := database.GetDB().Create(&hosts).Error; err != nil {
+		t.Fatalf("seed hosts: %v", err)
+	}
+	if err := database.GetDB().Create(&model.Setting{Key: "subURI", Value: "http://10.0.0.1:2096/sub/"}).Error; err != nil {
+		t.Fatalf("seed setting: %v", err)
+	}
+
+	res := doHostReq(t, engine, http.MethodPost, "/panel/api/hosts/bulk/address", map[string]any{
+		"address": "185.181.113.105",
+	})
+	if !res.Success {
+		t.Fatalf("bulk/address not successful: %s", res.Msg)
+	}
+
+	var got []*model.Host
+	database.GetDB().Order("id asc").Find(&got)
+	if len(got) != 2 || got[0].Address != "185.181.113.105" || got[1].Address != "185.181.113.105" {
+		t.Fatalf("host addresses not replaced: %+v", got)
+	}
+	if got[0].Port != 8443 || got[1].Port != 443 {
+		t.Fatalf("host ports must stay: %+v", got)
+	}
+	if got[0].Sni != "185.181.113.105" || got[1].Sni != "cdn.example.com" {
+		t.Fatalf("sni handling wrong: %+v", got)
+	}
+	var ib2 model.Inbound
+	database.GetDB().First(&ib2, ib.Id)
+	if ib2.Listen != "185.181.113.105" {
+		t.Fatalf("inbound listen = %s", ib2.Listen)
+	}
+	var st model.Setting
+	database.GetDB().Where("key = ?", "subURI").First(&st)
+	if st.Value != "http://185.181.113.105:2096/sub/" {
+		t.Fatalf("subURI = %s", st.Value)
+	}
+}

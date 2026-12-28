@@ -10,6 +10,7 @@ import {
   Result,
   Row,
   Spin,
+  Input,
   Statistic,
   message,
 } from 'antd';
@@ -37,7 +38,7 @@ export default function HostsPage() {
   }, [messageApi]);
 
   const { hosts, loading, fetched, fetchError, refetch } = useHostsQuery();
-  const { bulkCreate, update, remove, setEnable, reorder, bulkSetEnable, bulkDel } =
+  const { bulkCreate, update, remove, setEnable, reorder, bulkSetEnable, bulkDel, replaceAllAddress } =
     useHostMutations();
   const { data: inboundOptions = [] } = useInboundOptions();
 
@@ -45,6 +46,9 @@ export default function HostsPage() {
   const [formMode, setFormMode] = useState<'add' | 'edit'>('add');
   const [formHost, setFormHost] = useState<HostRecord | null>(null);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [addrOpen, setAddrOpen] = useState(false);
+  const [addrValue, setAddrValue] = useState('');
+  const [addrSaving, setAddrSaving] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
   const savingOrder = useRef(false);
   const visibleHosts = useMemo(
@@ -159,6 +163,27 @@ export default function HostsPage() {
     });
   }, [selectedGroupIds, modal, t, bulkDel, messageApi]);
 
+  const onReplaceAllAddress = useCallback(async () => {
+    const address = addrValue.trim();
+    if (!address) return;
+    setAddrSaving(true);
+    try {
+      const msg = await replaceAllAddress(address);
+      if (msg?.success) {
+        const count = (msg.obj as { hosts?: number } | undefined)?.hosts ?? 0;
+        messageApi.success(t('pages.hosts.replaceAllAddressDone', { count }));
+        setAddrOpen(false);
+        setAddrValue('');
+      } else {
+        messageApi.error(msg?.msg || t('somethingWentWrong'));
+      }
+    } catch {
+      messageApi.error(t('somethingWentWrong'));
+    } finally {
+      setAddrSaving(false);
+    }
+  }, [addrValue, replaceAllAddress, messageApi, t]);
+
   const summary = useMemo(() => {
     const total = hosts.length;
     const enabled = hosts.filter((h) => !h.isDisabled).length;
@@ -251,6 +276,7 @@ export default function HostsPage() {
                       reordering={pendingOrder !== null}
                       onBulkEnable={onBulkEnable}
                       onBulkDelete={onBulkDelete}
+                      onReplaceAllAddress={() => setAddrOpen(true)}
                     />
                   </Col>
                 </Row>
@@ -258,6 +284,27 @@ export default function HostsPage() {
             </Spin>
           </Layout.Content>
         </Layout>
+
+        <Modal
+          open={addrOpen}
+          title={t('pages.hosts.replaceAllAddressTitle')}
+          okText={t('pages.hosts.replaceAllAddress')}
+          cancelText={t('cancel')}
+          confirmLoading={addrSaving}
+          okButtonProps={{ disabled: !addrValue.trim() }}
+          onOk={onReplaceAllAddress}
+          onCancel={() => setAddrOpen(false)}
+        >
+          <p>{t('pages.hosts.replaceAllAddressHint')}</p>
+          <Input
+            value={addrValue}
+            onChange={(e) => setAddrValue(e.target.value)}
+            onPressEnter={onReplaceAllAddress}
+            placeholder={t('pages.hosts.replaceAllAddressPlaceholder')}
+            dir="ltr"
+            autoFocus
+          />
+        </Modal>
 
         <HostFormModal
           open={formOpen}

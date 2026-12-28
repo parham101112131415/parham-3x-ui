@@ -65,7 +65,16 @@ export function useHostMutations() {
     },
   });
 
+  const replaceAllAddressMut = useMutation({
+    mutationFn: (address: string) =>
+      HttpUtil.post('/panel/api/hosts/bulk/address', { address }, JSON_HEADERS),
+    onSuccess: (msg) => {
+      if (msg?.success) invalidate();
+    },
+  });
+
   return {
+    replaceAllAddress: (address: string) => replaceAllAddressMut.mutateAsync(address),
     bulkCreate: (payload: BulkAddHostValues) => bulkCreateMut.mutateAsync(payload),
     update: (groupId: string, payload: BulkAddHostValues) =>
       updateMut.mutateAsync({ groupId, payload }),
