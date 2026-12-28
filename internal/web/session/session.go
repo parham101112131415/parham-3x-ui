@@ -29,9 +29,28 @@ func SetLoginUser(c *gin.Context, user *model.User) error {
 		return nil
 	}
 	s := sessions.Default(c)
+	// Rotate: a previous session id in this cookie (re-login, password
+	// change) is revoked so the old cookie value dies with the new login.
+	if old, _ := s.Get(sessionIDKey).(string); old != "" {
+		revokeSessionHash(hashSessionID(old))
+	}
 	s.Set(loginUserKey, user.Id)
 	s.Set(loginEpochKey, user.LoginEpoch)
+	if raw := registerSession(c, user); raw != "" {
+		s.Set(sessionIDKey, raw)
+	} else {
+		s.Delete(sessionIDKey)
+	}
+	c.Set(loginUserContextKey, user)
 	return s.Save()
+}
+
+const loginUserContextKey = "login_user_cached"
+
+func dropLoginKeys(s sessions.Session) {
+	s.Delete(loginUserKey)
+	s.Delete(loginEpochKey)
+	s.Delete(sessionIDKey)
 }
 
 func SetAPIAuthUser(c *gin.Context, user *model.User) {
@@ -47,6 +66,14 @@ func GetLoginUser(c *gin.Context) *model.User {
 			return u
 		}
 	}
+	if v, ok := c.Get(loginUserContextKey); ok {
+		if u, ok2 := v.(*model.User); ok2 {
+			return u
+		}
+	}
+	if _, ok := c.Get(sessions.DefaultKey); !ok {
+		return nil // no session middleware on this route (API-token only)
+	}
 	s := sessions.Default(c)
 	obj := s.Get(loginUserKey)
 	if obj == nil {
@@ -54,8 +81,7 @@ func GetLoginUser(c *gin.Context) *model.User {
 	}
 	userID, ok := sessionUserID(obj)
 	if !ok {
-		s.Delete(loginUserKey)
-		s.Delete(loginEpochKey)
+		dropLoginKeys(s)
 		if err := s.Save(); err != nil {
 			logger.Warning("session: failed to drop stale user payload:", err)
 		}
@@ -70,21 +96,28 @@ func GetLoginUser(c *gin.Context) *model.User {
 	user, err := getUserByID(userID)
 	if err != nil {
 		logger.Warning("session: failed to load user:", err)
-		s.Delete(loginUserKey)
-		s.Delete(loginEpochKey)
+		dropLoginKeys(s)
 		if saveErr := s.Save(); saveErr != nil {
 			logger.Warning("session: failed to drop missing user:", saveErr)
 		}
 		return nil
 	}
 	if !sessionEpochMatches(s.Get(loginEpochKey), user.LoginEpoch) {
-		s.Delete(loginUserKey)
-		s.Delete(loginEpochKey)
+		revokeSessionHash(CurrentSessionHash(c))
+		dropLoginKeys(s)
 		if saveErr := s.Save(); saveErr != nil {
 			logger.Warning("session: failed to drop stale epoch:", saveErr)
 		}
 		return nil
 	}
+	if !checkRegistry(c, user) {
+		dropLoginKeys(s)
+		if saveErr := s.Save(); saveErr != nil {
+			logger.Warning("session: failed to drop revoked session:", saveErr)
+		}
+		return nil
+	}
+	c.Set(loginUserContextKey, user)
 	return user
 }
 
@@ -160,6 +193,7 @@ func getUserByID(id int) (*model.User, error) {
 }
 
 func ClearSession(c *gin.Context) error {
+	revokeSessionHash(CurrentSessionHash(c))
 	s := sessions.Default(c)
 	s.Clear()
 	cookiePath := c.GetString("base_path")

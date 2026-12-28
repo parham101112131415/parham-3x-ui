@@ -829,6 +829,76 @@ export const sections: readonly Section[] = [
         ],
       },
       {
+        method: 'GET',
+        path: '/panel/api/server/restorePoints',
+        summary: 'List DB restore points (auto snapshots taken before destructive imports).',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/server/restorePoints',
+        summary: 'Create a restore point snapshot of the current DB now.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/server/restorePoints/:id/rollback',
+        summary: 'Roll back to a restore point; snapshots current DB first. Panel restarts.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/server/restorePoints/:id/delete',
+        summary: 'Delete a restore point.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/server/exportBundle',
+        summary: 'Export migration bundle zip: DB + referenced certs/keys + manifest.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/server/importBundle',
+        summary: 'Import migration bundle; optional rewriteAddress/rewriteToPublicIP rewrites all addresses. Panel restarts.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/server/mergeImportDB',
+        summary: 'Merge clients/inbounds/hosts from another panel DB without wiping current data.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/server/exportEncryptedDb',
+        summary: 'Export DB encrypted with a password (AES-256-GCM + scrypt).',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/security/sessions',
+        summary: 'List panel login sessions with IP, geo, device/browser.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/security/sessions/kick/:id',
+        summary: 'Revoke a panel session.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/security/sessions/kickOthers',
+        summary: 'Revoke all other panel sessions.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/security/audit',
+        summary: 'List audit log entries (pagination + filters).',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/security/loginLimiter',
+        summary: 'Login lockout policy and tracked failures.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/security/loginLimiter/unblock',
+        summary: 'Unblock a locked-out IP/username pair.',
+      },
+      {
         method: 'POST',
         path: '/panel/api/server/getNewEchCert',
         summary:

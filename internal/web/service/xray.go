@@ -170,6 +170,20 @@ func RemoveIndex(s []any, index int) []any {
 
 // GetXrayConfig retrieves and builds the Xray configuration from settings and inbounds.
 func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
+	return s.getXrayConfig(nil)
+}
+
+// getXrayConfig builds the generated config, optionally with candidate
+// standing in for its stored row (or appended, for a not-yet-saved inbound)
+// so save-time validation can build the would-be config before anything is
+// persisted. The candidate is generated as enabled even when the save keeps
+// it disabled: a disabled row that the core would refuse is a landmine for
+// the later enable, so validation judges the config it would produce once
+// enabled. Its clients come from its settings — the normalized client tables
+// do not carry the candidate yet — shaped by the same loop as every stored
+// row. The candidate must be local (NodeID nil); node inbounds never enter
+// this config.
+func (s *XrayService) getXrayConfig(candidate *model.Inbound) (*xray.Config, error) {
 	templateConfig, err := s.settingService.GetXrayConfigTemplate()
 	if err != nil {
 		return nil, err
@@ -204,6 +218,25 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	var candidateRow *model.Inbound
+	if candidate != nil {
+		row := *candidate
+		row.Enable = true
+		candidateRow = &row
+		replaced := false
+		if row.Id > 0 {
+			for i := range inbounds {
+				if inbounds[i].Id == row.Id {
+					inbounds[i] = candidateRow
+					replaced = true
+					break
+				}
+			}
+		}
+		if !replaced {
+			inbounds = append(inbounds, candidateRow)
+		}
+	}
 	for _, inbound := range inbounds {
 		if !inbound.Enable {
 			continue
@@ -215,7 +248,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 			continue
 		}
 		settings := map[string]any{}
-		_ = json.Unmarshal([]byte(inbound.Settings), &settings)
+		settingsParsed := json.Unmarshal([]byte(inbound.Settings), &settings) == nil && settings != nil
 		flowAllowed := !inbound.DisableFlow &&
 			inboundCanEnableTlsFlow(string(inbound.Protocol), inbound.StreamSettings, inbound.Settings)
 		var wireguardClientsByEmail map[string]model.Client
@@ -229,9 +262,15 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 			}
 		}
 
-		dbClients, listErr := s.inboundService.clientService.ListForInbound(nil, inbound.Id)
-		if listErr != nil {
-			return nil, listErr
+		var dbClients []model.Client
+		if inbound == candidateRow {
+			dbClients = candidateSettingsClients(inbound.Settings)
+		} else {
+			var listErr error
+			dbClients, listErr = s.inboundService.clientService.ListForInbound(nil, inbound.Id)
+			if listErr != nil {
+				return nil, listErr
+			}
 		}
 
 		clientStats := inbound.ClientStats
@@ -328,6 +367,19 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 			mutated = hadClients || len(finalClients) > 0
 			if mutated {
 				settings["clients"] = finalClients
+			}
+		}
+
+		// xray-core refuses a VLESS inbound whose settings carry no
+		// "decryption" at all; absence has only ever meant "none" (the
+		// frontend always sends it, API/import shorthand may not), so heal
+		// it here like the other legacy shapes above instead of letting one
+		// shorthand row kill the whole config. A present value — including
+		// a vlessenc key — is left exactly as stored.
+		if inbound.Protocol == model.VLESS && settingsParsed {
+			if dec, _ := settings["decryption"].(string); dec == "" {
+				settings["decryption"] = "none"
+				mutated = true
 			}
 		}
 
@@ -483,6 +535,182 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	xrayConfig.RouterConfig = dropRefusedScript(xrayConfig.RouterConfig, "routing", routingScriptRefused)
 	xrayConfig.DNSConfig = dropRefusedScript(xrayConfig.DNSConfig, "dns", dnsScriptRefused)
 	return xrayConfig, nil
+}
+
+// candidateSettingsClients reads a not-yet-persisted inbound's clients from
+// its settings, in the shape the generation loop expects from the normalized
+// client tables. A settings client with no "enable" key counts as enabled,
+// matching buildInboundForLocalRuntime; the struct's zero value would
+// otherwise drop every such client from the validated config.
+func candidateSettingsClients(settings string) []model.Client {
+	clients, err := ParseInboundSettingsClients(settings)
+	if err != nil || len(clients) == 0 {
+		return clients
+	}
+	var raw struct {
+		Clients []map[string]json.RawMessage `json:"clients"`
+	}
+	if json.Unmarshal([]byte(settings), &raw) != nil || len(raw.Clients) != len(clients) {
+		return clients
+	}
+	for i := range clients {
+		if _, present := raw.Clients[i]["enable"]; !present {
+			clients[i].Enable = true
+		}
+	}
+	return clients
+}
+
+// validateCandidateInbound is the save-time gate for AddInbound/UpdateInbound:
+// it builds the would-be full xray config with the candidate inbound in place
+// and runs it through xray-core's own config builders (xray.ValidateConfig),
+// so an inbound the core would refuse is rejected before it is persisted —
+// the database and the running core stay untouched. previous is the stored
+// row for an update, nil for a create.
+//
+// Attribution matters as much as detection. A config that was already broken
+// before this save (a bad template, a legacy row, missing geodata files)
+// must not freeze every later edit, including the edit that fixes it, and a
+// grandfathered row must stay editable. So a failure rejects the save only
+// when the candidate introduces it:
+//
+//   - the candidate's own generated entry fails to build on its own and the
+//     previous row's entry built fine (or there is no previous row), or
+//   - the full would-be config fails while the baseline config — the same
+//     generation with the previous row (or no candidate, for a create) in
+//     place — builds clean.
+//
+// A failure the baseline already had is logged and the save proceeds; the
+// core was already refusing that config before this inbound touched it.
+//
+// Non-xray protocols (mtproto, tuic, amneziawg) have no xray inbound entry;
+// what reaches the core for them is their injected loopback SOCKS bridge,
+// which the full-config build covers. Their own settings keep the validation
+// their normalizers already do. A node inbound never enters the local
+// config, so only its own entry is built — against the local core's
+// builders, which is the same xray-core the node runs.
+func (s *XrayService) validateCandidateInbound(candidate, previous *model.Inbound) error {
+	if candidate == nil {
+		return nil
+	}
+	reject := func(err error) error {
+		return fmt.Errorf("invalid inbound config: xray would refuse this inbound, so it was not saved: %w", err)
+	}
+
+	if candidate.NodeID != nil {
+		candErr := validateStandaloneEntry(candidate)
+		if candErr == nil {
+			return nil
+		}
+		if previous != nil && validateStandaloneEntry(previous) != nil {
+			logger.Warningf("Inbound %q: saving over a stored row xray already refuses (%v); allowing the edit", candidate.Tag, candErr)
+			return nil
+		}
+		return reject(candErr)
+	}
+
+	candCfg, candGenErr := s.getXrayConfig(candidate)
+	var candErr, standaloneErr error
+	if candGenErr != nil {
+		candErr = candGenErr
+		// Generation itself failed (template, relay injection, ...). The
+		// candidate entry can still be judged on its own for xray protocols.
+		standaloneErr = validateStandaloneEntry(candidate)
+	} else {
+		candErr = xray.ValidateConfig(candCfg)
+		if entry := generatedEntryForTag(candCfg, candidate.Tag); entry != nil {
+			standaloneErr = xray.ValidateInboundConfig(entry)
+		}
+	}
+	if candErr == nil && standaloneErr == nil {
+		return nil
+	}
+
+	baseCfg, baseGenErr := s.getXrayConfig(previous)
+	var baseErr error
+	if baseGenErr != nil {
+		baseErr = baseGenErr
+	} else {
+		baseErr = xray.ValidateConfig(baseCfg)
+	}
+	if baseErr == nil {
+		// The config built clean before this candidate; whatever fails now
+		// is this save's doing.
+		if standaloneErr != nil {
+			return reject(standaloneErr)
+		}
+		return reject(candErr)
+	}
+
+	// The baseline was already broken. A create still may not add an inbound
+	// that is invalid on its own; an update may not break an entry that
+	// previously built.
+	if standaloneErr != nil {
+		if previous == nil {
+			return reject(standaloneErr)
+		}
+		if prevEntry := generatedEntryForTag(baseCfg, previous.Tag); prevEntry != nil &&
+			xray.ValidateInboundConfig(prevEntry) == nil {
+			return reject(standaloneErr)
+		}
+		if baseCfg == nil && validateStandaloneEntry(previous) == nil {
+			return reject(standaloneErr)
+		}
+	}
+	logger.Warningf("Inbound %q: xray config already fails validation before this save (%v); allowing the save, candidate check: %v",
+		candidate.Tag, baseErr, firstErr(standaloneErr, candErr))
+	return nil
+}
+
+func firstErr(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// generatedEntryForTag returns the generated config entry carrying tag — the
+// inbound itself for xray protocols, its loopback bridge for sidecar
+// protocols — or nil when the candidate produced no entry (a sidecar with
+// no bridge to inject).
+func generatedEntryForTag(cfg *xray.Config, tag string) *xray.InboundConfig {
+	if cfg == nil || tag == "" {
+		return nil
+	}
+	for i := range cfg.InboundConfigs {
+		if cfg.InboundConfigs[i].Tag == tag {
+			return &cfg.InboundConfigs[i]
+		}
+	}
+	return nil
+}
+
+// validateStandaloneEntry builds the candidate's own xray entry directly
+// from the row, without the generation loop's client shaping. Sidecar
+// protocols have no xray entry and pass; their bridge is judged by the
+// full-config build instead.
+func validateStandaloneEntry(inbound *model.Inbound) error {
+	switch inbound.Protocol {
+	case model.MTProto, model.TUIC, model.AmneziaWG:
+		return nil
+	}
+	row := *inbound
+	if row.Protocol == model.VLESS {
+		// Same decryption heal the generation loop applies, so a shorthand
+		// row is judged as the config that will actually run.
+		var settings map[string]any
+		if json.Unmarshal([]byte(row.Settings), &settings) == nil && settings != nil {
+			if dec, _ := settings["decryption"].(string); dec == "" {
+				settings["decryption"] = "none"
+				if raw, err := json.Marshal(settings); err == nil {
+					row.Settings = string(raw)
+				}
+			}
+		}
+	}
+	return xray.ValidateInboundConfig(row.GenXrayInboundConfig())
 }
 
 // PanelEgressInboundTag is the tag of the loopback SOCKS inbound injected into

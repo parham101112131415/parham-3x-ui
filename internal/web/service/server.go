@@ -1831,10 +1831,49 @@ var lazilyMintedSettingKeys = map[string]bool{
 	"nodeMtlsClientCAPem":   true,
 }
 
+// importOptions controls one database replacement (item 3): before the live
+// database is touched the upload is validated and the current database is
+// snapshotted into the restore-points directory under reason; a failed
+// import or Xray restart rolls back to that snapshot.
+type importOptions struct {
+	keepHostSettings bool
+	reason           string // restore-point reason; "" means pre-import
+	password         string // for password-encrypted backups (item 29)
+	skipSnapshot     bool   // internal rollback imports only
+	isRollback       bool   // do not attempt a further rollback on failure
+}
+
 func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) error {
-	if database.IsPostgres() {
-		return s.importPostgresDB(file, keepHostSettings)
+	return s.ImportDBWithPassword(file, keepHostSettings, "")
+}
+
+// ImportDBWithPassword is ImportDB plus support for password-encrypted
+// backups: an encrypted upload is decrypted (wrong password fails before
+// anything is touched) and then imported like a plain backup.
+func (s *ServerService) ImportDBWithPassword(file multipart.File, keepHostSettings bool, password string) error {
+	backupMu.Lock()
+	defer backupMu.Unlock()
+	return s.importDBLocked(file, importOptions{keepHostSettings: keepHostSettings, password: password})
+}
+
+// importDBLocked runs one import; caller holds backupMu.
+func (s *ServerService) importDBLocked(file multipart.File, opts importOptions) error {
+	if opts.reason == "" {
+		opts.reason = "pre-import"
 	}
+	// Decrypt first so a wrong password fails before validation/snapshot.
+	header := make([]byte, len(encryptedBackupMagic))
+	if n, _ := file.ReadAt(header, 0); isEncryptedBackup(header[:n]) {
+		data, err := readUploadBytes(file, opts.password)
+		if err != nil {
+			return err
+		}
+		file = bytesFile{bytes.NewReader(data)}
+	}
+	if database.IsPostgres() {
+		return s.importPostgresDB(file, opts)
+	}
+	keepHostSettings := opts.keepHostSettings
 	kind, err := sniffUploadKind(file)
 	if err != nil {
 		return common.NewErrorf("Error reading uploaded file: %v", err)
@@ -1873,10 +1912,20 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 		return common.NewErrorf("This file cannot be imported: %v", err)
 	}
 
+	// Upload is valid; snapshot the current database before touching it.
+	// A snapshot failure aborts the import with the live DB untouched.
+	var snapshot *RestorePoint
+	if !opts.skipSnapshot {
+		snapshot, err = s.createRestorePointLocked(opts.reason)
+		if err != nil {
+			return err
+		}
+	}
+
 	xrayStopped := true
 	defer func() {
 		if xrayStopped {
-			if errR := s.RestartXrayService(); errR != nil {
+			if errR := importRestartXray(s); errR != nil {
 				logger.Warningf("Failed to restart Xray after DB import error: %v", errR)
 			}
 		}
@@ -1949,15 +1998,54 @@ func (s *ServerService) ImportDB(file multipart.File, keepHostSettings bool) err
 
 	s.inboundService.MigrateDB()
 
-	xrayStopped = false
-	if err = s.RestartXrayService(); err != nil {
-		return common.NewErrorf("Imported DB but failed to start Xray: %v; the previous database was kept at %s", err, fallbackPath)
+	if err = importRestartXray(s); err != nil {
+		if opts.isRollback {
+			xrayStopped = false
+			return common.NewErrorf("Imported DB but failed to start Xray: %v; the previous database was kept at %s", err, fallbackPath)
+		}
+		// Roll back to the pre-import database and bring Xray up on it.
+		if rbErr := s.rollbackSQLiteSwap(fallbackPath); rbErr != nil {
+			xrayStopped = false
+			snapID := ""
+			if snapshot != nil {
+				snapID = snapshot.ID
+			}
+			return common.NewErrorf("Imported DB but failed to start Xray: %v; rollback also failed: %v; restore point %s is kept in %s", err, rbErr, snapID, restorePointsDir())
+		}
+		xrayStopped = false
+		return common.NewErrorf("Import failed to start Xray (%v); rolled back to the previous database", err)
 	}
+	xrayStopped = false
 
 	if _, err := os.Stat(fallbackPath); err == nil {
 		if rerr := os.Remove(fallbackPath); rerr != nil {
 			logger.Warningf("Warning: failed to remove fallback file: %v", rerr)
 		}
+	}
+	return nil
+}
+
+// rollbackSQLiteSwap puts the fallback (pre-import) database file back in
+// place, reopens it, and restarts Xray on it.
+func (s *ServerService) rollbackSQLiteSwap(fallbackPath string) error {
+	if errClose := database.CloseDB(); errClose != nil {
+		logger.Warningf("Failed to close imported DB before rollback: %v", errClose)
+	}
+	dbPath := config.GetDBPath()
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(dbPath + suffix); err != nil && !os.IsNotExist(err) {
+			return common.NewErrorf("remove imported db file: %v", err)
+		}
+	}
+	if err := os.Rename(fallbackPath, dbPath); err != nil {
+		return common.NewErrorf("restore previous db file: %v", err)
+	}
+	if err := database.InitDB(dbPath); err != nil {
+		return common.NewErrorf("reopen previous db: %v", err)
+	}
+	s.inboundService.MigrateDB()
+	if err := importRestartXray(s); err != nil {
+		return common.NewErrorf("restart Xray on previous db: %v", err)
 	}
 	return nil
 }
@@ -2101,24 +2189,24 @@ func sniffUploadKind(file multipart.File) (int, error) {
 	return sniffImportKind(header[:n]), nil
 }
 
-func (s *ServerService) importPostgresDB(file multipart.File, keepHostSettings bool) error {
+func (s *ServerService) importPostgresDB(file multipart.File, opts importOptions) error {
 	kind, err := sniffUploadKind(file)
 	if err != nil {
 		return common.NewErrorf("Error reading uploaded file: %v", err)
 	}
 	switch kind {
 	case importKindPgDump:
-		return s.restorePostgresDump(file, keepHostSettings)
+		return s.restorePostgresDump(file, opts)
 	case importKindSQLiteDB:
-		return s.migrateSQLiteIntoPostgres(file, false)
+		return s.migrateSQLiteIntoPostgres(file, false, opts)
 	case importKindSQLiteDump:
-		return s.migrateSQLiteIntoPostgres(file, true)
+		return s.migrateSQLiteIntoPostgres(file, true, opts)
 	default:
 		return common.NewError("Invalid file: expected a PostgreSQL custom-format dump (.dump) from this panel's Back Up, a SQLite database (.db), or a SQLite migration dump")
 	}
 }
 
-func (s *ServerService) restorePostgresDump(file multipart.File, keepHostSettings bool) error {
+func (s *ServerService) restorePostgresDump(file multipart.File, opts importOptions) error {
 	bin, err := exec.LookPath("pg_restore")
 	if err != nil {
 		return common.NewError("pg_restore not found on the server; install the postgresql-client package to restore a PostgreSQL database")
@@ -2146,6 +2234,15 @@ func (s *ServerService) restorePostgresDump(file multipart.File, keepHostSetting
 		return err
 	}
 
+	var snapshot *RestorePoint
+	if !opts.skipSnapshot {
+		var err error
+		snapshot, err = s.createRestorePointLocked(opts.reason)
+		if err != nil {
+			return err
+		}
+	}
+
 	xrayStopped := true
 	defer func() {
 		if xrayStopped {
@@ -2159,7 +2256,7 @@ func (s *ServerService) restorePostgresDump(file multipart.File, keepHostSetting
 	}
 
 	var keptSettings hostBoundSnapshot
-	if keepHostSettings {
+	if opts.keepHostSettings {
 		keptSettings = captureHostBoundSettings()
 	}
 
@@ -2187,14 +2284,21 @@ func (s *ServerService) restorePostgresDump(file multipart.File, keepHostSetting
 		return common.NewErrorf("pg_restore failed (database left unchanged): %v: %s", runErr, strings.TrimSpace(stderr.String()))
 	}
 
-	xrayStopped = false
-	if err := s.RestartXrayService(); err != nil {
-		return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+	if err := importRestartXray(s); err != nil {
+		xrayStopped = false
+		if opts.isRollback || snapshot == nil {
+			return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+		}
+		if rbErr := s.rollbackToSnapshotLocked(snapshot); rbErr != nil {
+			return common.NewErrorf("Restored DB but failed to start Xray: %v; rollback to restore point %s also failed: %v", err, snapshot.ID, rbErr)
+		}
+		return common.NewErrorf("Import failed to start Xray (%v); rolled back to the previous database", err)
 	}
+	xrayStopped = false
 	return nil
 }
 
-func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump bool) error {
+func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump bool, opts importOptions) error {
 	tempDir, err := os.MkdirTemp("", "x-ui-pg-migrate-*")
 	if err != nil {
 		return common.NewErrorf("Error creating temporary folder: %v", err)
@@ -2221,6 +2325,15 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 	}
 	if err := database.PrepareSQLiteForMigration(dbPath); err != nil {
 		return common.NewErrorf("This file cannot be imported: %v", err)
+	}
+
+	var snapshot *RestorePoint
+	if !opts.skipSnapshot {
+		var err error
+		snapshot, err = s.createRestorePointLocked(opts.reason)
+		if err != nil {
+			return err
+		}
 	}
 
 	xrayStopped := true
@@ -2250,10 +2363,17 @@ func (s *ServerService) migrateSQLiteIntoPostgres(file multipart.File, isSQLDump
 		return common.NewErrorf("Importing the SQLite data into PostgreSQL failed: %v; the import runs in a single transaction, so the database was left unchanged", migrateErr)
 	}
 
-	xrayStopped = false
-	if err := s.RestartXrayService(); err != nil {
-		return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+	if err := importRestartXray(s); err != nil {
+		xrayStopped = false
+		if opts.isRollback || snapshot == nil {
+			return common.NewErrorf("Restored DB but failed to start Xray: %v", err)
+		}
+		if rbErr := s.rollbackToSnapshotLocked(snapshot); rbErr != nil {
+			return common.NewErrorf("Restored DB but failed to start Xray: %v; rollback to restore point %s also failed: %v", err, snapshot.ID, rbErr)
+		}
+		return common.NewErrorf("Import failed to start Xray (%v); rolled back to the previous database", err)
 	}
+	xrayStopped = false
 	return nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"regexp"
@@ -916,7 +917,42 @@ func (s *SettingService) GetSubTitle() (string, error) {
 
 func (s *SettingService) GetSubSupportUrl() (string, error) {
 	value, err := s.getString("subSupportUrl")
-	return common.EnsureURLScheme(value), err
+	return NormalizeSubSupportURL(value), err
+}
+
+// telegramUsernameRe matches a bare Telegram username (5-32 chars, starts
+// with a letter, then letters/digits/underscores) with no scheme or path.
+var telegramUsernameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{4,31}$`)
+
+// NormalizeSubSupportURL turns whatever the operator typed into the support
+// field into a URL client apps can open from the Support-Url header. A bare
+// Telegram username ("par1234mehr" or "@par1234mehr") and a tg://resolve link
+// become https://t.me/<username>; anything else keeps the generic
+// scheme-defaulting behavior (t.me/x -> https://t.me/x, full URLs and
+// mailto:/tel: untouched). Values containing a {{PLACEHOLDER}} are only
+// scheme-defaulted, never rewritten as usernames.
+func NormalizeSubSupportURL(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || strings.Contains(trimmed, "{") {
+		return common.EnsureURLScheme(trimmed)
+	}
+	if rest, ok := strings.CutPrefix(trimmed, "@"); ok {
+		if telegramUsernameRe.MatchString(rest) {
+			return "https://t.me/" + rest
+		}
+		return common.EnsureURLScheme(trimmed)
+	}
+	if telegramUsernameRe.MatchString(trimmed) {
+		return "https://t.me/" + trimmed
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "tg://resolve") {
+		if u, err := url.Parse(trimmed); err == nil {
+			if domain := u.Query().Get("domain"); telegramUsernameRe.MatchString(domain) {
+				return "https://t.me/" + domain
+			}
+		}
+	}
+	return common.EnsureURLScheme(trimmed)
 }
 
 func (s *SettingService) GetSubProfileUrl() (string, error) {
@@ -1193,7 +1229,78 @@ func (s *SettingService) GetSubPort() (int, error) {
 }
 
 func (s *SettingService) GetSubPath() (string, error) {
-	return s.getString("subPath")
+	value, err := s.getString("subPath")
+	if err != nil {
+		return value, err
+	}
+	// A hand-edited or imported DB value may lack the surrounding slashes the
+	// router and link builders assume; normalize on read so links never break.
+	return NormalizeSubPath(value), nil
+}
+
+// DefaultSubPath is the legacy subscription path. It always keeps serving
+// (as an alias) even after the operator moves subscriptions to a custom
+// path, so links already handed out never die.
+const DefaultSubPath = "/sub/"
+
+// NormalizeSubPath canonicalizes a subscription path to "/seg/.../seg/"
+// form: surrounding whitespace trimmed, duplicate slashes collapsed, leading
+// and trailing slash guaranteed. Empty becomes DefaultSubPath.
+func NormalizeSubPath(value string) string {
+	segments := strings.FieldsFunc(strings.TrimSpace(value), func(r rune) bool { return r == '/' })
+	if len(segments) == 0 {
+		return DefaultSubPath
+	}
+	return "/" + strings.Join(segments, "/") + "/"
+}
+
+var subPathSegmentRe = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
+
+// reservedSubPaths are prefixes the subscription server itself registers;
+// using one as the subscription path would panic route registration or
+// shadow those endpoints.
+var reservedSubPaths = map[string]bool{
+	"/loc/":          true,
+	"/assets/":       true,
+	"/mihomo/":       true,
+	"/clash-legacy/": true,
+}
+
+// ValidateSubPath checks an already-normalized subscription path: URL-safe
+// segments only (no gin wildcards, spaces, or dot segments that would escape
+// the prefix), a sane length, and no collision with the server's own routes.
+func ValidateSubPath(path string) error {
+	if path == "/" || len(path) > 64 {
+		return common.NewErrorf("subscription path %q is invalid: use 1-64 characters like /s/ or /parham/", path)
+	}
+	if reservedSubPaths[path] {
+		return common.NewErrorf("subscription path %q is reserved by the subscription server", path)
+	}
+	for _, seg := range strings.Split(strings.Trim(path, "/"), "/") {
+		if seg == "." || seg == ".." || !subPathSegmentRe.MatchString(seg) {
+			return common.NewErrorf("subscription path %q is invalid: segments may contain letters, digits, '.', '_', '~' and '-'", path)
+		}
+	}
+	return nil
+}
+
+// validateSubPathSetting normalizes and validates the subscription path on
+// save, including collisions with the JSON/Clash subscription paths in the
+// same payload (identical prefixes panic gin route registration at startup).
+func validateSubPathSetting(allSetting *entity.AllSetting) error {
+	allSetting.SubPath = NormalizeSubPath(allSetting.SubPath)
+	if err := ValidateSubPath(allSetting.SubPath); err != nil {
+		return err
+	}
+	for _, other := range []struct{ name, value string }{
+		{"subscription JSON path", allSetting.SubJsonPath},
+		{"subscription Clash path", allSetting.SubClashPath},
+	} {
+		if strings.TrimSpace(other.value) != "" && NormalizeSubPath(other.value) == allSetting.SubPath {
+			return common.NewErrorf("subscription path %q conflicts with the %s", allSetting.SubPath, other.name)
+		}
+	}
+	return nil
 }
 
 func (s *SettingService) GetSubJsonPath() (string, error) {
@@ -1749,6 +1856,9 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 	if err := validateSettingsURLs(allSetting); err != nil {
 		return err
 	}
+	if err := validateSubPathSetting(allSetting); err != nil {
+		return err
+	}
 	if err := validateSubUserAgentRegexes(allSetting); err != nil {
 		return err
 	}
@@ -1905,7 +2015,7 @@ func validateSettingsURLs(allSetting *entity.AllSetting) error {
 	// client apps resolve a scheme-less value against the panel's own domain.
 	// Non-http schemes (tg://, mailto:) are legitimate here, so only default
 	// the scheme instead of forcing SanitizeHTTPURL's http(s)-only rule.
-	allSetting.SubSupportUrl = common.EnsureURLScheme(allSetting.SubSupportUrl)
+	allSetting.SubSupportUrl = NormalizeSubSupportURL(allSetting.SubSupportUrl)
 	allSetting.SubProfileUrl = common.EnsureURLScheme(allSetting.SubProfileUrl)
 	for _, ptr := range []*string{
 		&allSetting.SubHappNewUrl,
@@ -1998,6 +2108,21 @@ func extractHostname(host string) string {
 	return "[" + h + "]"
 }
 
+// isPublicDomainHost reports whether host looks like a real public domain
+// name (panel.example.com) rather than an IP literal, localhost, or a bare
+// single-label hostname. Only a public domain can sit behind a platform
+// proxy that terminates public HTTPS on 443.
+func isPublicDomainHost(host string) bool {
+	h := strings.Trim(strings.TrimSpace(host), "[]")
+	if h == "" || strings.EqualFold(h, "localhost") {
+		return false
+	}
+	if net.ParseIP(h) != nil {
+		return false
+	}
+	return strings.Contains(h, ".")
+}
+
 // BuildSubURIBase is shared by GetDefaultSettings (the panel's Client
 // Information page) and the subscription page so both render subscription
 // URLs identically.
@@ -2007,22 +2132,52 @@ func (s *SettingService) BuildSubURIBase(host string) string {
 	subKeyFile, _ := s.GetSubKeyFile()
 	subCertFile, _ := s.GetSubCertFile()
 	subTLS := subKeyFile != "" && subCertFile != ""
-	if subDomain == "" {
-		subDomain = extractHostname(host)
+
+	// The configured Sub Domain wins over the request host. It may carry an
+	// explicit port (subs.example.com:8443); keep it, but split it off so the
+	// IP/domain decision and the direct-port fallback see the bare host.
+	configured := strings.TrimRight(strings.TrimSpace(subDomain), "/")
+	effective := extractHostname(host)
+	explicitPort := 0
+	if configured != "" {
+		effective = configured
+		if h, p, err := net.SplitHostPort(configured); err == nil {
+			effective = extractHostname(h)
+			if n, err := strconv.Atoi(p); err == nil && n > 0 {
+				explicitPort = n
+			}
+		} else {
+			effective = extractHostname(configured)
+		}
+	}
+	if effective == "" {
+		return ""
 	}
 
-	// OMID OVERLAY: public HTTPS terminates at the platform proxy.
-	if os.Getenv("XUI_SUB_PUBLIC_HTTPS") == "true" {
-		return "https://" + subDomain
+	// OMID OVERLAY: public HTTPS terminates at the platform proxy — but only
+	// a real domain can be behind that proxy. The Docker image sets
+	// XUI_SUB_PUBLIC_HTTPS=true unconditionally, so on a raw-IP server the
+	// old code produced dead https://<IP>/sub/... links (nothing listens on
+	// 443). IP/localhost/single-label hosts fall through to the direct
+	// scheme://host:subPort form that actually serves subscriptions.
+	if os.Getenv("XUI_SUB_PUBLIC_HTTPS") == "true" && isPublicDomainHost(effective) {
+		if explicitPort > 0 {
+			return fmt.Sprintf("https://%s:%d", effective, explicitPort)
+		}
+		return "https://" + effective
 	}
 	scheme := "http"
 	if subTLS {
 		scheme = "https"
 	}
-	if (subPort == 443 && subTLS) || (subPort == 80 && !subTLS) {
-		return scheme + "://" + subDomain
+	port := subPort
+	if explicitPort > 0 {
+		port = explicitPort
 	}
-	return fmt.Sprintf("%s://%s:%d", scheme, subDomain, subPort)
+	if (port == 443 && subTLS) || (port == 80 && !subTLS) {
+		return scheme + "://" + effective
+	}
+	return fmt.Sprintf("%s://%s:%d", scheme, effective, port)
 }
 
 func (s *SettingService) GetDefaultSettings(host string) (any, error) {

@@ -317,7 +317,7 @@ func NewSUBController(g *gin.RouterGroup, options ...SUBControllerOption) *SUBCo
 		subIncyEnableRouting: config.subIncyEnableRouting,
 		subIncyRoutingRules:  config.subIncyRoutingRules,
 
-		subPath:            config.subPath,
+		subPath:            service.NormalizeSubPath(config.subPath),
 		subJsonPath:        config.subJsonPath,
 		subClashPath:       config.subClashPath,
 		subClashAutoDetect: config.subClashAutoDetect,
@@ -352,11 +352,25 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLoc.POST(":subid/report", a.locReport)
 	gLoc.POST(":subid/denied", a.locDenied)
 
-	gLink := g.Group(a.subPath, setNoCacheHeaders)
-	gLink.GET(":subid", a.subs)
-	gLink.HEAD(":subid", a.subs)
-	gLink.GET(":subid/hwid-status", a.hwidStatus)
-	gLink.HEAD(":subid/hwid-status", a.hwidStatus)
+	registerSubLinkRoutes := func(path string) {
+		gLink := g.Group(path, setNoCacheHeaders)
+		gLink.GET(":subid", a.subs)
+		gLink.HEAD(":subid", a.subs)
+		gLink.GET(":subid/hwid-status", a.hwidStatus)
+		gLink.HEAD(":subid/hwid-status", a.hwidStatus)
+	}
+	registerSubLinkRoutes(a.subPath)
+	// Custom subscription path (e.g. /s/ or /parham/): generated links use
+	// it, but the legacy /sub/ path keeps serving forever so links handed
+	// out before the change never die. Skipped only if the operator pointed
+	// the JSON/Clash path at /sub/ itself.
+	if !sameSubscriptionPath(a.subPath, service.DefaultSubPath) {
+		if owner := a.configuredSubscriptionPathOwner(service.DefaultSubPath); owner != "" {
+			logger.Warningf("Legacy subscription alias %q is unavailable because it conflicts with the configured %s path", service.DefaultSubPath, owner)
+		} else {
+			registerSubLinkRoutes(service.DefaultSubPath)
+		}
+	}
 	if a.jsonEnabled {
 		gJson := g.Group(a.subJsonPath, setNoCacheHeaders)
 		gJson.GET(":subid", a.subJsons)

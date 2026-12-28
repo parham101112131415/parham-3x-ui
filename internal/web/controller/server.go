@@ -79,6 +79,14 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/xraylogs/:count", a.getXrayLogs)
 	g.POST("/amneziawglogs/:count", a.getAmneziaWGLogs)
 	g.POST("/importDB", a.importDB)
+	g.GET("/restorePoints", a.listRestorePoints)
+	g.POST("/restorePoints", a.createRestorePoint)
+	g.POST("/restorePoints/:id/rollback", a.rollbackRestorePoint)
+	g.POST("/restorePoints/:id/delete", a.deleteRestorePoint)
+	g.GET("/exportBundle", a.exportBundle)
+	g.POST("/importBundle", a.importBundle)
+	g.POST("/mergeImportDB", a.mergeImportDB)
+	g.POST("/exportEncryptedDb", a.exportEncryptedDb)
 	g.POST("/ghBackupRun", a.ghBackupRun)
 	g.POST("/ghBackupImport", a.ghBackupImport)
 	g.POST("/getNewEchCert", a.getNewEchCert)
@@ -392,7 +400,8 @@ func (a *ServerController) importDB(c *gin.Context) {
 	// node identity: the safe default for the common case of moving a config to
 	// a new host. Send keepHostSettings=false to clone a machine wholesale.
 	keepHostSettings := c.Request.FormValue("keepHostSettings") != "false"
-	if err := a.serverService.ImportDB(file, keepHostSettings); err != nil {
+	// Optional password for password-encrypted backups (item 29).
+	if err := a.serverService.ImportDBWithPassword(file, keepHostSettings, c.Request.FormValue("password")); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.index.importDatabaseError"), err)
 		return
 	}

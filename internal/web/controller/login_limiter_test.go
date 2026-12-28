@@ -118,3 +118,44 @@ func TestLoginLimiterSeparatesIPAndUsername(t *testing.T) {
 		t.Fatal("different username should not be blocked")
 	}
 }
+
+func TestLoginLimiterStatusAndUnblock(t *testing.T) {
+	now := time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC)
+	limiter := newLoginLimiter(5, 5*time.Minute, 15*time.Minute)
+	limiter.now = func() time.Time { return now }
+	for range 5 {
+		limiter.registerFailure("192.0.2.10", "admin")
+	}
+	limiter.registerFailure("192.0.2.11", "admin")
+	limiter.registerFailure("192.0.2.11", "root")
+
+	st := limiter.status()
+	if st.MaxFailures != 5 || st.WindowSecs != 300 || st.CooldownSec != 900 {
+		t.Fatalf("policy = %+v", st)
+	}
+	if len(st.Entries) != 3 {
+		t.Fatalf("entries = %+v, want 3", st.Entries)
+	}
+	var blocked *loginLimiterEntry
+	for i := range st.Entries {
+		if st.Entries[i].Blocked {
+			blocked = &st.Entries[i]
+		}
+	}
+	if blocked == nil || blocked.IP != "192.0.2.10" || blocked.Username != "admin" ||
+		blocked.BlockedUntil != now.Add(15*time.Minute).Unix() {
+		t.Fatalf("blocked entry = %+v", blocked)
+	}
+	if removed := limiter.unblock("192.0.2.10", "ADMIN"); removed != 1 {
+		t.Fatalf("unblock removed %d, want 1", removed)
+	}
+	if _, ok := limiter.allow("192.0.2.10", "admin"); !ok {
+		t.Fatal("still blocked after unblock")
+	}
+	if removed := limiter.unblock("192.0.2.11", ""); removed != 2 {
+		t.Fatalf("unblock-by-IP removed %d, want 2", removed)
+	}
+	if st := limiter.status(); len(st.Entries) != 0 {
+		t.Fatalf("entries after unblock = %+v", st.Entries)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
@@ -102,10 +103,12 @@ func (a *IndexController) login(c *gin.Context) {
 	}
 
 	remoteIP := getRemoteIp(c)
+	c.Set("remote_ip", remoteIP)
 	safeUser := template.HTMLEscapeString(form.Username)
 	timeStr := time.Now().Format("2006-01-02 15:04:05")
 	if blockedUntil, ok := defaultLoginLimiter.allow(remoteIP, form.Username); !ok {
 		reason := "too many failed attempts"
+		recordAuthAudit(c, 0, form.Username, remoteIP, "login.fail", false, reason+" (locked out)")
 		logger.Warningf("failed login: username=%q, IP=%q, reason=%q, blocked_until=%s", form.Username, remoteIP, reason, blockedUntil.Format(time.RFC3339))
 		a.tgbot.UserLoginNotify(tgbot.LoginAttempt{
 			Username: safeUser,
@@ -122,6 +125,7 @@ func (a *IndexController) login(c *gin.Context) {
 
 	if user == nil {
 		reason := loginFailureReason(checkErr)
+		recordAuthAudit(c, 0, form.Username, remoteIP, "login.fail", false, reason)
 		if blockedUntil, blocked := defaultLoginLimiter.registerFailure(remoteIP, form.Username); blocked {
 			logger.Warningf("failed login: username=%q, IP=%q, reason=%q, blocked_until=%s", form.Username, remoteIP, reason, blockedUntil.Format(time.RFC3339))
 		} else {
@@ -139,6 +143,7 @@ func (a *IndexController) login(c *gin.Context) {
 	}
 
 	defaultLoginLimiter.registerSuccess(remoteIP, form.Username)
+	recordAuthAudit(c, user.Id, user.Username, remoteIP, "login.success", true, "")
 	logger.Infof("logged in successfully: username=%q, IP=%q", form.Username, remoteIP)
 	a.tgbot.UserLoginNotify(tgbot.LoginAttempt{
 		Username: safeUser,
@@ -166,6 +171,7 @@ func (a *IndexController) logout(c *gin.Context) {
 	user := session.GetLoginUser(c)
 	if user != nil {
 		logger.Infof("logged out successfully: username=%q", user.Username)
+		recordAuthAudit(c, user.Id, user.Username, getRemoteIp(c), "auth.logout", true, "")
 	}
 	if err := session.ClearSession(c); err != nil {
 		logger.Warning("Unable to clear session on logout:", err)
@@ -189,4 +195,21 @@ func (a *IndexController) csrfToken(c *gin.Context) {
 func (a *IndexController) getTwoFactorEnable(c *gin.Context) {
 	status, err := a.settingService.GetTwoFactorEnable()
 	jsonObj(c, status, err)
+}
+
+// recordAuthAudit writes a login/logout row to the audit log (item 23).
+// The attempted username is recorded even when it doesn't exist, so
+// credential-stuffing against guessed names is visible.
+func recordAuthAudit(c *gin.Context, userID int, username, ip, action string, success bool, detail string) {
+	service.RecordAuditLog(model.AuditLog{
+		UserId:   userID,
+		Username: username,
+		IP:       ip,
+		Action:   action,
+		Method:   c.Request.Method,
+		Path:     c.FullPath(),
+		Status:   200,
+		Success:  success,
+		Detail:   detail,
+	})
 }

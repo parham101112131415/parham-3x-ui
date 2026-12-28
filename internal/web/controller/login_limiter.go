@@ -137,3 +137,73 @@ func pruneLoginFailures(failures []time.Time, cutoff time.Time) []time.Time {
 	}
 	return failures[keepFrom:]
 }
+
+// loginLimiterStatus is the read-only snapshot exposed to the panel
+// (item 21): the configured policy plus every currently tracked
+// (IP, username) pair, so the admin can see who is locked out and unblock.
+type loginLimiterEntry struct {
+	IP           string `json:"ip"`
+	Username     string `json:"username"`
+	Failures     int    `json:"failures"`
+	Blocked      bool   `json:"blocked"`
+	BlockedUntil int64  `json:"blockedUntil,omitempty"` // unix seconds
+}
+
+type loginLimiterStatus struct {
+	MaxFailures int                 `json:"maxFailures"`
+	WindowSecs  int64               `json:"windowSecs"`
+	CooldownSec int64               `json:"cooldownSecs"`
+	Entries     []loginLimiterEntry `json:"entries"`
+}
+
+func (l *loginLimiter) status() loginLimiterStatus {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	st := loginLimiterStatus{
+		MaxFailures: l.maxFailures,
+		WindowSecs:  int64(l.window / time.Second),
+		CooldownSec: int64(l.cooldown / time.Second),
+		Entries:     []loginLimiterEntry{},
+	}
+	for key, record := range l.attempts {
+		ip, username, _ := strings.Cut(key, "\x00")
+		blocked := now.Before(record.blockedUntil)
+		failures := len(pruneLoginFailures(record.failures, now.Add(-l.window)))
+		if !blocked && failures == 0 {
+			continue
+		}
+		entry := loginLimiterEntry{
+			IP: ip, Username: username, Failures: failures, Blocked: blocked,
+		}
+		if blocked {
+			entry.BlockedUntil = record.blockedUntil.Unix()
+		}
+		st.Entries = append(st.Entries, entry)
+	}
+	return st
+}
+
+// unblock clears the record for one (IP, username) pair; an empty username
+// clears every record for the IP. Returns how many records were removed.
+func (l *loginLimiter) unblock(ip, username string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if strings.TrimSpace(username) != "" {
+		key := loginLimitKey(ip, username)
+		if _, ok := l.attempts[key]; ok {
+			delete(l.attempts, key)
+			return 1
+		}
+		return 0
+	}
+	prefix := strings.TrimSpace(ip) + "\x00"
+	removed := 0
+	for key := range l.attempts {
+		if strings.HasPrefix(key, prefix) {
+			delete(l.attempts, key)
+			removed++
+		}
+	}
+	return removed
+}

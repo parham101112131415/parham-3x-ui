@@ -106,7 +106,7 @@ func TestAddInbound_DisableFlowClampsClientFlow(t *testing.T) {
 
 	in := &model.Inbound{
 		Tag: "dis-add", Enable: true, Port: 52001, Protocol: model.VLESS,
-		StreamSettings: `{"network":"tcp","security":"reality"}`,
+		StreamSettings: `{"network":"tcp","security":"reality","realitySettings":{"show":false,"dest":"example.com:443","xver":0,"serverNames":["example.com"],"privateKey":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA","shortIds":["abcd1234"]}}`,
 		Settings:       `{"clients":[{"id":"u1","email":"a@x","flow":"` + visionTest + `","subId":"s1","enable":true}]}`,
 		DisableFlow:    true,
 	}
@@ -143,7 +143,7 @@ func TestUpdateInbound_DisableFlowPersistsStripsAndResistsRestore(t *testing.T) 
 
 	sibling := &model.Inbound{
 		Tag: "sib", Enable: true, Port: 52101, Protocol: model.VLESS,
-		StreamSettings: `{"network":"tcp","security":"reality"}`,
+		StreamSettings: `{"network":"tcp","security":"reality","realitySettings":{"show":false,"dest":"example.com:443","xver":0,"serverNames":["example.com"],"privateKey":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA","shortIds":["abcd1234"]}}`,
 		Settings:       `{"clients":[{"id":"` + uid + `","email":"` + email + `","flow":"` + visionTest + `","subId":"s1","enable":true}]}`,
 	}
 	if err := db.Create(sibling).Error; err != nil {
@@ -156,7 +156,7 @@ func TestUpdateInbound_DisableFlowPersistsStripsAndResistsRestore(t *testing.T) 
 
 	target := &model.Inbound{
 		Tag: "tgt", Enable: true, Port: 52102, Protocol: model.VLESS,
-		StreamSettings: `{"network":"tcp","security":"reality"}`,
+		StreamSettings: `{"network":"tcp","security":"reality","realitySettings":{"show":false,"dest":"example.com:443","xver":0,"serverNames":["example.com"],"privateKey":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA","shortIds":["abcd1234"]}}`,
 		Settings:       `{"clients":[{"id":"` + uid + `","email":"` + email + `","flow":"` + visionTest + `","subId":"s1","enable":true}]}`,
 	}
 	if err := db.Create(target).Error; err != nil {
