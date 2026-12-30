@@ -46,6 +46,7 @@ RUN apk add --no-cache --update \
   curl \
   openssl \
   nginx \
+  nginx-mod-stream \
   supervisor
 COPY --from=builder /app/build/ /app/
 COPY --from=builder /app/DockerEntrypoint.sh /app/

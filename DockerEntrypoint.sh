@@ -137,5 +137,114 @@ except Exception as e:
 PYEOF
 fi
 
+# Port-free HTTPS addressing: when an ACME certificate exists in
+# /etc/x-ui/certs (issued from the panel's Let's Encrypt card), nginx takes
+# over public port 443 and splits it by SNI: TLS clients (browser panel
+# under /parham/, subscription under /sub/) go to the internal HTTPS site
+# on 8443, while plain non-TLS traffic (the VLESS TCP inbound, moved to
+# PARHAM_TCP443_BACKEND, default 10444) is passed through untouched.
+# Client configs keep using port 443. Without a certificate nothing here
+# is generated and 443 stays free for an inbound, as before.
+mkdir -p /etc/nginx/stream.d
+rm -f /etc/nginx/stream.d/parham443.conf /etc/nginx/http.d/https443.conf
+PARHAM_CERT=""
+for crt in /etc/x-ui/certs/*.crt; do
+    [ -f "$crt" ] || continue
+    key="${crt%.crt}.key"
+    if [ -f "$key" ]; then
+        PARHAM_CERT="$crt"
+        PARHAM_KEY="$key"
+        break
+    fi
+done
+if [ -n "$PARHAM_CERT" ]; then
+    TCP443_BACKEND="${PARHAM_TCP443_BACKEND:-10444}"
+    cat > /etc/nginx/stream.d/parham443.conf <<EOF
+map \$ssl_preread_server_name \$parham443_backend {
+    ""      127.0.0.1:$TCP443_BACKEND;
+    default 127.0.0.1:8443;
+}
+server {
+    listen 443;
+    ssl_preread on;
+    proxy_pass \$parham443_backend;
+    proxy_connect_timeout 10s;
+    proxy_timeout 1h;
+}
+EOF
+    cat > /etc/nginx/http.d/https443.conf <<EOF
+server {
+    listen 8443 ssl;
+    server_name _;
+    ssl_certificate $PARHAM_CERT;
+    ssl_certificate_key $PARHAM_KEY;
+    client_max_body_size 64m;
+    access_log /dev/stdout;
+    error_log /dev/stderr notice;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location ~ ^/ws(?:/|\$) {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+
+    location ~* ^/(?:sub|json|clash|mihomo|clash-legacy|loc)/ {
+        proxy_pass https://127.0.0.1:2096;
+        proxy_ssl_verify off;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 60s;
+    }
+
+    location /parham {
+        proxy_pass https://127.0.0.1:8080;
+        proxy_ssl_verify off;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        return 404;
+    }
+    error_page 404 /__parham_game;
+    location = /__parham_game {
+        internal;
+        root /app/hidden;
+        rewrite ^ /game.html break;
+        add_header Cache-Control "no-store" always;
+    }
+}
+EOF
+    # The panel and sub servers now speak HTTPS themselves, so the plain
+    # 2053 site must proxy to them over HTTPS too (it died on plain HTTP
+    # upstreams after the certificate was issued).
+    sed -i 's|proxy_pass http://127.0.0.1:8080;|proxy_pass https://127.0.0.1:8080;\n        proxy_ssl_verify off;|' /etc/nginx/http.d/default.conf
+    sed -i 's|proxy_pass http://127.0.0.1:2096;|proxy_pass https://127.0.0.1:2096;\n        proxy_ssl_verify off;|' /etc/nginx/http.d/default.conf
+    echo "[parham] port-free HTTPS on 443 enabled (cert: $PARHAM_CERT, plain TCP backend: $TCP443_BACKEND)"
+fi
+
 # Run panel and Nginx under Supervisor for the OMID reverse-proxy image.
 exec /usr/bin/supervisord -n -c /etc/supervisord.conf
