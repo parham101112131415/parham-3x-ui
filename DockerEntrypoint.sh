@@ -213,6 +213,8 @@ server {
         proxy_read_timeout 60s;
     }
 
+    include /etc/nginx/http.d/subpaths/*.conf;
+
     location /parham {
         proxy_pass https://127.0.0.1:8080;
         proxy_ssl_verify off;
@@ -244,6 +246,57 @@ EOF
     sed -i 's|proxy_pass http://127.0.0.1:8080;|proxy_pass https://127.0.0.1:8080;\n        proxy_ssl_verify off;|' /etc/nginx/http.d/default.conf
     sed -i 's|proxy_pass http://127.0.0.1:2096;|proxy_pass https://127.0.0.1:2096;\n        proxy_ssl_verify off;|' /etc/nginx/http.d/default.conf
     echo "[parham] port-free HTTPS on 443 enabled (cert: $PARHAM_CERT, plain TCP backend: $TCP443_BACKEND)"
+fi
+
+# Custom subscription paths (e.g. /vip/ instead of /sub/): nginx only
+# proxies the known sub paths, so a customized path fell into the 404
+# game. Read the paths from the panel database and generate a location
+# for each custom one. Regenerated on every container start, so after
+# changing the path in panel settings, restart the container once.
+mkdir -p /etc/nginx/http.d/subpaths
+rm -f /etc/nginx/http.d/subpaths/custom.conf
+if [ -f /etc/x-ui/x-ui.db ]; then
+    PARHAM_SUB_SCHEME=http
+    [ -n "$PARHAM_CERT" ] && PARHAM_SUB_SCHEME=https
+    PARHAM_SUB_SCHEME="$PARHAM_SUB_SCHEME" python3 - <<'PYEOF' || true
+import os, re, sqlite3
+scheme = os.environ.get("PARHAM_SUB_SCHEME", "http")
+known = {"/sub/", "/json/", "/clash/", "/mihomo/", "/clash-legacy/", "/loc/"}
+try:
+    db = sqlite3.connect("/etc/x-ui/x-ui.db")
+    rows = dict(db.execute(
+        "SELECT key, value FROM settings WHERE key IN ('subPath','subJsonPath','subClashPath')"
+    ).fetchall())
+    db.close()
+except Exception as e:
+    print("[parham] custom sub paths skipped:", e)
+    rows = {}
+blocks = []
+for key in ("subPath", "subJsonPath", "subClashPath"):
+    path = (rows.get(key) or "").strip()
+    if not path or path in known:
+        continue
+    if not re.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9/_-]*", path):
+        print("[parham] ignoring unsafe sub path:", path)
+        continue
+    if not path.endswith("/"):
+        path += "/"
+    verify = "\n        proxy_ssl_verify off;" if scheme == "https" else ""
+    blocks.append(f"""    location {path} {{
+        proxy_pass {scheme}://127.0.0.1:2096;{verify}
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 60s;
+    }}""")
+if blocks:
+    with open("/etc/nginx/http.d/subpaths/custom.conf", "w") as f:
+        f.write("\n\n".join(blocks) + "\n")
+    print("[parham] custom sub paths proxied:", ", ".join(
+        (rows.get(k) or "") for k in ("subPath", "subJsonPath", "subClashPath")))
+PYEOF
 fi
 
 # Run panel and Nginx under Supervisor for the OMID reverse-proxy image.
