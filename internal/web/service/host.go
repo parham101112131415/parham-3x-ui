@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"net"
 	"net/url"
 	"slices"
@@ -497,19 +498,32 @@ func (s *HostService) ReplaceAllAddresses(raw string) (*ReplaceAllAddressesResul
 			}
 			res.Hosts++
 		}
-		if net.ParseIP(addr) != nil {
-			var inbounds []*model.Inbound
-			if err := tx.Find(&inbounds).Error; err != nil {
-				return err
-			}
-			for _, ib := range inbounds {
+		var inbounds []*model.Inbound
+		if err := tx.Find(&inbounds).Error; err != nil {
+			return err
+		}
+		for _, ib := range inbounds {
+			changed := false
+			if net.ParseIP(addr) != nil {
 				if ip := net.ParseIP(strings.TrimSpace(ib.Listen)); ip != nil && !ip.IsUnspecified() && ib.Listen != addr {
 					ib.Listen = addr
-					if err := tx.Save(ib).Error; err != nil {
-						return err
-					}
-					res.Inbounds++
+					changed = true
 				}
+			}
+			// Host-header style fields inside the inbound itself (WS/XHTTP/
+			// HTTPUpgrade host, gRPC authority, TLS SNI) must follow the
+			// address too when they still hold an old address or a bare IP.
+			// Intentional names (e.g. a Reality SNI) are never touched:
+			// realitySettings is deliberately not rewritten.
+			if next, ok := rewriteStreamHosts(ib.StreamSettings, addr, oldAddrs); ok {
+				ib.StreamSettings = next
+				changed = true
+			}
+			if changed {
+				if err := tx.Save(ib).Error; err != nil {
+					return err
+				}
+				res.Inbounds++
 			}
 		}
 		var settings []*model.Setting
@@ -547,6 +561,50 @@ func (s *HostService) ReplaceAllAddresses(raw string) (*ReplaceAllAddressesResul
 		return nil, err
 	}
 	return res, nil
+}
+
+// rewriteStreamHosts replaces host-header style values inside one inbound's
+// streamSettings JSON when they still point at an old address or a bare IP.
+// Returns the rewritten JSON and whether anything changed.
+func rewriteStreamHosts(raw, addr string, oldAddrs map[string]bool) (string, bool) {
+	if strings.TrimSpace(raw) == "" {
+		return raw, false
+	}
+	var stream map[string]any
+	if err := json.Unmarshal([]byte(raw), &stream); err != nil {
+		return raw, false
+	}
+	stale := func(v string) bool {
+		v = strings.TrimSpace(v)
+		if v == "" || v == addr {
+			return false
+		}
+		return oldAddrs[v] || net.ParseIP(v) != nil
+	}
+	changed := false
+	set := func(section, field string) {
+		sub, ok := stream[section].(map[string]any)
+		if !ok {
+			return
+		}
+		if v, ok := sub[field].(string); ok && stale(v) {
+			sub[field] = addr
+			changed = true
+		}
+	}
+	set("wsSettings", "host")
+	set("xhttpSettings", "host")
+	set("httpupgradeSettings", "host")
+	set("grpcSettings", "authority")
+	set("tlsSettings", "serverName")
+	if !changed {
+		return raw, false
+	}
+	out, err := json.Marshal(stream)
+	if err != nil {
+		return raw, false
+	}
+	return string(out), true
 }
 
 func (s *HostService) GetAllTags() ([]string, error) {
