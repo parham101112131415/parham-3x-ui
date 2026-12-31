@@ -142,7 +142,7 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);return tru
  const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
  document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}
  ta.remove();return ok;}}
-async function fetchConfigs(){const r=await fetch(SUB);if(!r.ok)throw new Error(r.status);
+async function fetchConfigs(){if(window.__CONFIGS__&&window.__CONFIGS__.length)return window.__CONFIGS__.join('\n');const r=await fetch(SUB);if(!r.ok)throw new Error(r.status);
  const t=(await r.text()).trim();try{return decodeURIComponent(escape(atob(t)))}catch(e){return t;}}
 [['Copy subscription link',async()=>copyText(SUB)],
  ['Copy all configs',async()=>copyText(await fetchConfigs())],
