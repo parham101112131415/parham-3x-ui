@@ -190,7 +190,6 @@ const devSel=document.querySelector('#platform');
 const devIcons={android:'#android',ios:'#apple',windows:'#windows',macos:'#apple',linux:'#terminal',appleTV:'#tv',androidTV:'#tv'};
 function fixDevice(){const box=document.querySelectorAll('.select-wrap')[0].querySelector('.sel-ic');box.innerHTML='<svg viewBox="0 0 24 24" style="width:22px;height:22px;color:#eabbb7"><use href="'+devIcons[devSel.value]+'"/></svg>';}
 devSel.addEventListener('change',fixDevice);fixDevice();
-document.querySelectorAll('[data-qr]').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{document.querySelector('#modal-copy').innerHTML='<img src="https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=https://panel.parham3xuipanel.dpdns.org:2096/sub/parham" style="width:260px;height:260px;background:#fff;padding:12px;border-radius:6px">';},50);}));
 </script><style>
 .player-pass button{font-family:Inter,sans-serif}
 #modal-copy{text-align:center}
