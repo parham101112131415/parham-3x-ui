@@ -638,7 +638,9 @@ func (a *SUBController) serveSubPage(c *gin.Context, basePath string, page PageD
 	// User-Agent is frozen and often names no device at all.
 	c.Header("Accept-CH", "Sec-CH-UA-Model, Sec-CH-UA-Platform-Version, Sec-CH-UA-Mobile")
 	var body []byte
-	if diskBody, diskErr := os.ReadFile("internal/web/dist/subpage.html"); diskErr == nil {
+	if true {
+		body = parhamPageHTML
+	} else if diskBody, diskErr := os.ReadFile("internal/web/dist/subpage.html"); diskErr == nil {
 		body = diskBody
 	} else {
 		readBody, err := fs.ReadFile(distFS, "dist/subpage.html")
