@@ -35,6 +35,12 @@ type HappConfig struct {
 	PerAppMode          string
 	PerAppList          string
 	LocalProxyAuth      string
+	Pin                 bool
+	NewDomain           string
+	ExpiryBannerLink    string
+	PingResult          string
+	PingOnOpen          bool
+	Collapse            bool
 }
 
 // IsHappClient checks if the client user-agent identifies as Happ.
@@ -50,6 +56,24 @@ func sanitizeHeaderValue(v string) string {
 func ApplyHappHeaders(c *gin.Context, cfg HappConfig, isHapp bool) {
 	if c == nil || c.Writer == nil || !cfg.AutoDetect || !isHapp {
 		return
+	}
+	if cfg.Pin {
+		c.Writer.Header().Set("Subscription-Pin", "1")
+	}
+	if v := sanitizeHeaderValue(cfg.NewDomain); v != "" {
+		c.Writer.Header().Set("New-Domain", v)
+	}
+	if v := sanitizeHeaderValue(cfg.ExpiryBannerLink); v != "" {
+		c.Writer.Header().Set("Expiry-Banner-Button-Url", v)
+	}
+	if v := sanitizeHeaderValue(cfg.PingResult); v != "" {
+		c.Writer.Header().Set("Ping-Result", v)
+	}
+	if cfg.PingOnOpen {
+		c.Writer.Header().Set("Subscription-Ping-Onopen-Enabled", "1")
+	}
+	if cfg.Collapse {
+		c.Writer.Header().Set("Subscriptions-Collapse", "1")
 	}
 	if cfg.ProviderId != "" {
 		c.Writer.Header().Set("ProviderID", strings.TrimSpace(cfg.ProviderId))

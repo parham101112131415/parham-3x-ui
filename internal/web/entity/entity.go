@@ -173,6 +173,12 @@ type AllSetting struct {
 	SubHappPerAppMode          string `json:"subHappPerAppMode" form:"subHappPerAppMode"`
 	SubHappPerAppList          string `json:"subHappPerAppList" form:"subHappPerAppList"`
 	SubHappLocalProxyAuth      string `json:"subHappLocalProxyAuth" form:"subHappLocalProxyAuth"`
+	SubHappPin                 bool   `json:"subHappPin" form:"subHappPin"`
+	SubHappNewDomain           string `json:"subHappNewDomain" form:"subHappNewDomain"`
+	SubHappExpiryBannerLink    string `json:"subHappExpiryBannerLink" form:"subHappExpiryBannerLink"`
+	SubHappPingResult          string `json:"subHappPingResult" form:"subHappPingResult"`
+	SubHappPingOnOpen          bool   `json:"subHappPingOnOpen" form:"subHappPingOnOpen"`
+	SubHappCollapse            bool   `json:"subHappCollapse" form:"subHappCollapse"`
 
 	// Incy client customization settings (app-management). A "" value omits
 	// the header so the subscriber's own app setting is left alone.

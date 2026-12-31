@@ -141,6 +141,12 @@ var defaultValueMap = map[string]string{
 	"subHappPerAppMode":           "off",
 	"subHappPerAppList":           "",
 	"subHappLocalProxyAuth":       "auto",
+	"subHappPin":                  "false",
+	"subHappNewDomain":            "",
+	"subHappExpiryBannerLink":     "",
+	"subHappPingResult":           "time",
+	"subHappPingOnOpen":           "false",
+	"subHappCollapse":             "false",
 	"subIncyEnableRouting":        "false",
 	"subIncyRoutingRules":         "",
 	"subIncyAppAutoDetect":        "false",
@@ -1126,6 +1132,14 @@ func (s *SettingService) GetSubHappPerAppList() (string, error) {
 func (s *SettingService) GetSubHappLocalProxyAuth() (string, error) {
 	return s.getString("subHappLocalProxyAuth")
 }
+func (s *SettingService) GetSubHappPin() (bool, error) { return s.getBool("subHappPin") }
+func (s *SettingService) GetSubHappNewDomain() (string, error) { return s.getString("subHappNewDomain") }
+func (s *SettingService) GetSubHappExpiryBannerLink() (string, error) {
+	return s.getString("subHappExpiryBannerLink")
+}
+func (s *SettingService) GetSubHappPingResult() (string, error) { return s.getString("subHappPingResult") }
+func (s *SettingService) GetSubHappPingOnOpen() (bool, error) { return s.getBool("subHappPingOnOpen") }
+func (s *SettingService) GetSubHappCollapse() (bool, error) { return s.getBool("subHappCollapse") }
 
 func (s *SettingService) GetSubIncyEnableRouting() (bool, error) {
 	return s.getBool("subIncyEnableRouting")

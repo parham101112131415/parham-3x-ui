@@ -259,6 +259,12 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	happCfg.PerAppMode, _ = s.settingService.GetSubHappPerAppMode()
 	happCfg.PerAppList, _ = s.settingService.GetSubHappPerAppList()
 	happCfg.LocalProxyAuth, _ = s.settingService.GetSubHappLocalProxyAuth()
+	happCfg.Pin, _ = s.settingService.GetSubHappPin()
+	happCfg.NewDomain, _ = s.settingService.GetSubHappNewDomain()
+	happCfg.ExpiryBannerLink, _ = s.settingService.GetSubHappExpiryBannerLink()
+	happCfg.PingResult, _ = s.settingService.GetSubHappPingResult()
+	happCfg.PingOnOpen, _ = s.settingService.GetSubHappPingOnOpen()
+	happCfg.Collapse, _ = s.settingService.GetSubHappCollapse()
 
 	incyCfg := IncyConfig{}
 	incyCfg.AutoDetect, _ = s.settingService.GetSubIncyAppAutoDetect()
