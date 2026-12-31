@@ -157,6 +157,14 @@ for crt in /etc/x-ui/certs/*.crt; do
         break
     fi
 done
+# Inbounds restored from a backup may reference a certificate by an older
+# domain name; alias the issued cert to any missing panel.* name.
+if [ -n "$PARHAM_CERT" ]; then
+    for alias in panel.parham3xuipanel.dpdns.org; do
+        [ -f "/etc/x-ui/certs/$alias.crt" ] || cp "$PARHAM_CERT" "/etc/x-ui/certs/$alias.crt" 2>/dev/null || true
+        [ -f "/etc/x-ui/certs/$alias.key" ] || cp "$PARHAM_KEY" "/etc/x-ui/certs/$alias.key" 2>/dev/null || true
+    done
+fi
 if [ -n "$PARHAM_CERT" ]; then
     TCP443_BACKEND="${PARHAM_TCP443_BACKEND:-10444}"
     cat > /etc/nginx/stream.d/parham443.conf <<EOF
