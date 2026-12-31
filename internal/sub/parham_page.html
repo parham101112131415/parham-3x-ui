@@ -91,9 +91,6 @@ function render(){
    const a=document.createElement('a');a.className='action store';a.href=url;a.target='_blank';a.rel='noopener noreferrer';
    a.innerHTML=icon('download')+'<span>'+label+'</span>'+icon('external');stores.append(a);});
   box.append(stores);
-  const b=document.createElement('button');b.className='action installed';
-  b.innerHTML=icon('check')+'<span>Already installed</span>'+icon('right');
-  b.onclick=()=>{cur=2;render();};box.append(b);
  }
  if(cur===2){
   const add=document.createElement('button');add.className='action import';add.id='add-subscription';
