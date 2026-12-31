@@ -347,4 +347,18 @@ document.querySelectorAll('dt').forEach(function(dt){var dd=dt.nextElementSiblin
 if(d.subUrl)window.__SUB_URL__=d.subUrl;
 if(d.links)window.__CONFIGS__=d.links;
 })();
-</script></body></html>
+</script><script>
+(function(){
+ function idx(plat){return (plat==='android'||plat==='androidTV')?1:(plat==='ios'||plat==='appleTV')?2:3;}
+ function filterApps(){
+  const plat=document.querySelector('#platform').value; const i=idx(plat);
+  let first=null;
+  [...sel.options].forEach(o=>{const ok=!!(APPS[o.value]&&APPS[o.value][i]);o.hidden=!ok;o.disabled=!ok;if(ok&&!first)first=o.value;});
+  if(!APPS[sel.value]||!APPS[sel.value][i]){sel.value=first;sel.dispatchEvent(new Event('change'));}
+  document.querySelectorAll('.picker-list [data-value]').forEach(el=>{const v=el.dataset.value;el.style.display=(APPS[v]&&APPS[v][i])?'':'none';});
+ }
+ document.querySelector('#platform').addEventListener('change',()=>setTimeout(filterApps,80));
+ setTimeout(filterApps,300);
+})();
+</script>
+</body></html>
